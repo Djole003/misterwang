@@ -11,8 +11,6 @@
     "require": {
         "php": "^8.2",
         "doctrine/dbal": "^4.4",
-        "geocoder-php/geocoder-service-provider": "^0.0.1",
-        "geocoder-php/nominatim-provider": "^5.8",
         "laravel/framework": "^12.0",
         "laravel/sanctum": "^4.2",
         "laravel/tinker": "^2.10.1"

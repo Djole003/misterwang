@@ -139,21 +139,8 @@ Jelovnik Mister Wang
 
 @php
 
-$customOrder = [
-'akcije',
-'predjela-i-salate',
-'jela-sa-mesom',
-'jela-bez-mesa',
-'morski-plodovi',
-'supe',
-'pirinac-i-nudle',
-'dezerti',
-'pice'
-];
-
-$sortedCategories = $categories->sortBy(function($category) use ($customOrder) {
-return array_search($category->slug, $customOrder);
-});
+// Samo aktivne kategorije, u redosledu iz admina (ProductController već sortira po sort_order)
+$sortedCategories = $categories;
 
 @endphp
 
@@ -184,11 +171,8 @@ return array_search($category->slug, $customOrder);
 @foreach($najprodavanija as $product)
 
 @php
-$orderType = session('order_type','delivery');
-
-$oldPrice = $orderType === 'takeaway'
-? $product->price_takeaway
-: $product->price_delivery;
+// Cene iz PriceService (lokalna cena lokala + popust)
+$oldPrice = $product->base_price;
 
 $newPrice = $product->price;
 
@@ -203,7 +187,7 @@ $isDrink = $product->category->slug === 'pice';
 onclick="window.location='{{ route('dish.showWithSuggestions', $product->id) }}'">
 
 @if($isDiscounted)
-<div class="discount-badge">-15%</div>
+<div class="discount-badge">-{{ $product->discount_percent }}%</div>
 @endif
 
 <img src="{{ asset($product->image_path) }}"
@@ -275,6 +259,7 @@ data-is-drink="0"
 data-has-size="{{ $product->has_size }}"
 data-has-sos="{{ $product->has_sos }}"
 data-has-meat="{{ $product->has_meat }}"
+data-has-spice="{{ (int) $product->has_spice_level }}"
 data-has-rice="{{ $product->has_rice_option }}"
 data-addons='@json($product->category->addOns ?? [])'
 style="font-size:0.75rem;"
@@ -320,21 +305,8 @@ Poruči
 
 @php
 
-$orderType = session('order_type', 'delivery');
-
-if ($product->pivot && isset($product->pivot->price_delivery)) {
-
-$oldPrice = $orderType === 'takeaway'
-? $product->pivot->price_takeaway
-: $product->pivot->price_delivery;
-
-} else {
-
-$oldPrice = $orderType === 'takeaway'
-? $product->price_takeaway
-: $product->price_delivery;
-
-}
+// Cene iz PriceService (lokalna cena lokala + popust)
+$oldPrice = $product->base_price;
 
 $newPrice = $product->price;
 
@@ -353,7 +325,7 @@ onclick="window.location='{{ route('dish.showWithSuggestions', $product->id) }}'
 @if($isDiscounted)
 
 <div class="discount-badge">
--15%
+-{{ $product->discount_percent }}%
 </div>
 
 @endif
@@ -427,6 +399,7 @@ data-is-drink="{{ $isDrink ? 1 : 0 }}"
 data-has-size="{{ $product->has_size }}"
 data-has-sos="{{ $product->has_sos }}"
 data-has-meat="{{ $product->has_meat }}"
+data-has-spice="{{ (int) $product->has_spice_level }}"
 data-has-rice="{{ $product->has_rice_option }}"
 data-addons='@json($category->addOns)'
 style="font-size:0.75rem;"
@@ -562,7 +535,7 @@ document.addEventListener('DOMContentLoaded', function () {
         let base = parseFloat(basePriceInput.value) || 0;
 
         if (sizeSelect && sizeSelect.value === 'velika') {
-            base += 200;
+            base += parseFloat(form.dataset.largeSurcharge) || 0;
         }
 
         document.querySelectorAll('.addon-checkbox:checked').forEach(cb => {

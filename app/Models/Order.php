@@ -2,13 +2,43 @@
 
 namespace App\Models;
 
-use Illuminate\Database\Eloquent\Model;
+use App\Services\PriceService;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
-use App\Models\AddOn;
+use Illuminate\Database\Eloquent\Model;
 
 class Order extends Model
 {
     use HasFactory;
+
+    /**
+     * Prihvaćene porudžbine – jedine koje ulaze u promet i prosečnu vrednost (dashboard, grafikon, istorija).
+     * Na čekanju (primljena), odbijene (rejected) i otkazane (Otkazana) se nikad ne računaju.
+     *
+     * @var list<string>
+     */
+    public const REVENUE_STATUSES = ['u_pripremi', 'dostavlja_se', 'zavrsena'];
+
+    /**
+     * Odbijene porudžbine (admin odbio).
+     *
+     * @var list<string>
+     */
+    public const REJECTED_STATUSES = ['rejected'];
+
+    /**
+     * Otkazane porudžbine (stari podaci imaju oba zapisa).
+     *
+     * @var list<string>
+     */
+    public const CANCELLED_STATUSES = ['Otkazana', 'otkazana'];
+
+    /**
+     * Samo porudžbine koje se računaju u promet.
+     */
+    public function scopeCountedInRevenue($query)
+    {
+        return $query->whereIn($query->qualifyColumn('status'), self::REVENUE_STATUSES);
+    }
 
     protected $fillable = [
         'user_id',
@@ -38,47 +68,48 @@ class Order extends Model
         return $this->belongsTo(User::class);
     }
 
+    public function restaurant()
+    {
+        return $this->belongsTo(Restaurant::class);
+    }
+
     /* ================= LOGIKA ================= */
 
     /**
-     * Računa ukupnu cenu porudžbine – SA AKCIJSKOM CENOM
+     * Ukupna cena porudžbine (stavke + dostava).
+     *
+     * Stavke sa sačuvanom cenom (line_total) koriste tu cenu. Za stavke bez nje
+     * cena se računa kroz PriceService za lokal i tip ove porudžbine (bez sesije).
      */
     public function calculateTotalPrice(): float
     {
         $this->loadMissing('orderProducts.product');
 
-        $total = 0;
+        $priceService = app(PriceService::class);
+        $total = 0.0;
 
         foreach ($this->orderProducts as $item) {
+            if ($item->hasStoredPrice()) {
+                $total += (float) $item->line_total;
 
-            if (!$item->product) {
                 continue;
             }
 
-            // KORISTIMO AKCIJSKU CENU PREKO ACCESSORA
-            $price = $item->product->price;
-
-            $details = $item->details ?? [];
-
-            // Velika porcija
-            if (($details['size'] ?? null) === 'velika') {
-                $price += 200;
+            if (! $item->product) {
+                continue;
             }
 
-            // Dodaci
-            if (!empty($details['addons'])) {
-                $addonsTotal = AddOn::whereIn('id', $details['addons'])
-                    ->sum('price');
-
-                $price += $addonsTotal;
-            }
-
-            $total += $price * $item->quantity;
+            $total += $priceService->lineTotal(
+                $item->product,
+                $this->restaurant_id ? (int) $this->restaurant_id : null,
+                $this->order_type ?? PriceService::ORDER_TYPE_DELIVERY,
+                is_array($item->details) ? $item->details : [],
+                (int) $item->quantity
+            );
         }
 
-        // Dodavanje cene dostave
-        if ($this->order_type === 'delivery') {
-            $total += $this->delivery_price ?? 0;
+        if ($this->order_type === PriceService::ORDER_TYPE_DELIVERY) {
+            $total += (float) ($this->delivery_price ?? 0);
         }
 
         return $total;

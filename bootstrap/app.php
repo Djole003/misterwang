@@ -1,10 +1,12 @@
 <?php
 
+use App\Http\Middleware\CheckOpeningHours;
+use App\Http\Middleware\CheckRestaurantOpen;
+use App\Http\Middleware\EnsureUserIsActive;
+use App\Http\Middleware\RoleMiddleware;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
-use App\Http\Middleware\RoleMiddleware;
-use App\Http\Middleware\CheckRestaurantOpen;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -21,6 +23,14 @@ return Application::configure(basePath: dirname(__DIR__))
 
             // ✅ RESTORAN OPEN MIDDLEWARE (OVO JE FALILO)
             'restaurant.open' => CheckRestaurantOpen::class,
+        ]);
+
+        // Baner o radnom vremenu ($openingMessage) na svim web stranicama.
+        // Ranije je bio registrovan samo u app/Http/Kernel.php, koji Laravel 12 ne učitava.
+        $middleware->web(append: [
+            CheckOpeningHours::class,
+            // Deaktiviran korisnik se odjavljuje i ako je već prijavljen
+            EnsureUserIsActive::class,
         ]);
 
     })

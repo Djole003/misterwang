@@ -107,29 +107,19 @@
 
                 $product = $item->product;
 
-                $original = $order->order_type === 'takeaway'
-                    ? $product->price_takeaway
-                    : $product->price_delivery;
+                // Prikazujemo SAMO cenu sačuvanu u trenutku poručivanja – nikad ne preračunavamo
+                // po današnjim cenama (stare porudžbine bez sačuvane cene imaju samo ukupan iznos).
+                $hasStoredPrice = $item->hasStoredPrice();
+                $breakdown = is_array($item->price_breakdown) ? $item->price_breakdown : [];
 
-                $discounted = $product->price;
+                $original = (float) ($breakdown['base_price'] ?? 0);
+                $discounted = (float) ($breakdown['discounted_price'] ?? $item->unit_price ?? 0);
+                $isPice = (int) ($breakdown['discount_percent'] ?? 0) === 0;
+                $addonsPrice = (float) ($breakdown['addons_total'] ?? 0);
+                $sizeExtra = (float) ($breakdown['size_surcharge'] ?? 0);
+                $lineTotal = (float) $item->line_total;
 
-                $isPice = ($product->category && $product->category->slug == 'pice');
-
-                $addonsPrice = 0;
-                $addonNames = [];
-
-                if (!empty($d['addons'])) {
-                    $addonsPrice = \App\Models\AddOn::whereIn('id', $d['addons'])->sum('price');
-                    $addonNames = \App\Models\AddOn::whereIn('id', $d['addons'])
-                        ->pluck('name')
-                        ->toArray();
-                }
-
-                $sizeExtra = (!empty($d['size']) && $d['size'] === 'velika') ? 200 : 0;
-
-                $finalPrice = $discounted + $addonsPrice + $sizeExtra;
-
-                $lineTotal = $finalPrice * $item->quantity;
+                $addonNames = $item->addOnNames();
             @endphp
 
             <li class="mb-3">
@@ -141,7 +131,9 @@
                     </div>
 
                     <div class="text-end small">
-                        @if(!$isPice)
+                        @if(! $hasStoredPrice)
+                            <span class="text-muted fst-italic">Cena stavke nije dostupna</span>
+                        @elseif(!$isPice && $original > $discounted)
                             <span style="text-decoration:line-through;color:gray;">
                                 {{ number_format($original, 0) }} RSD
                             </span>
@@ -151,20 +143,20 @@
                             </strong>
                         @else
                             <strong>
-                                {{ number_format($original, 0) }} RSD
+                                {{ number_format($discounted, 0) }} RSD
                             </strong>
                         @endif
                     </div>
                 </div>
 
-                @if($addonsPrice > 0 || $sizeExtra > 0)
+                @if($hasStoredPrice && ($addonsPrice > 0 || $sizeExtra > 0 || $item->quantity > 1))
                     <div class="text-end text-muted small">
                         @if($addonsPrice > 0)
                             + dodaci: {{ number_format($addonsPrice, 0) }} RSD<br>
                         @endif
 
                         @if($sizeExtra > 0)
-                            + velika porcija: 200 RSD<br>
+                            + velika porcija: {{ number_format($sizeExtra, 0) }} RSD<br>
                         @endif
 
                         <strong>Ukupno stavka: {{ number_format($lineTotal, 0) }} RSD</strong>
@@ -183,6 +175,10 @@
 
                     @if(!empty($d['meat']))
                         <li>🥩 <strong>Meso:</strong> {{ $d['meat'] }}</li>
+                    @endif
+
+                    @if(!empty($d['spice']))
+                        <li>🌶️ <strong>Ljutina:</strong> {{ $d['spice'] }}</li>
                     @endif
 
                     @if(!empty($addonNames))

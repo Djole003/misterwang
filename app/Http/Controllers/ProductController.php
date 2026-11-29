@@ -2,20 +2,43 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Product;
-use App\Models\AddOn;
 use App\Models\Category;
 use App\Models\Restaurant;
-use Illuminate\Http\Request;
+use App\Services\CartPresenter;
+use App\Services\MenuService;
+use App\Services\PriceService;
+use App\Services\RestaurantStatusService;
 
 class ProductController extends Controller
 {
     /**
-     * Početna stranica
+     * Početna stranica = stranica za poručivanje (ceo jelovnik izabranog lokala na jednoj stranici).
      */
-    public function index()
+    public function index(MenuService $menuService, PriceService $priceService, RestaurantStatusService $restaurantStatusService)
     {
-        return view('index');
+        $orderType = $priceService->currentOrderType();
+        $restaurantId = $priceService->currentRestaurantId();
+        $restaurant = $restaurantId ? Restaurant::find($restaurantId) : null;
+
+        $restaurants = Restaurant::where('is_active', true)->orderBy('id')->get()
+            ->each(fn (Restaurant $item) => $item->setAttribute('status', $restaurantStatusService->getStatusMessage($item)));
+
+        $categories = $restaurant ? $menuService->categoriesFor($restaurant, $orderType) : collect();
+
+        // Korpa sa cenama iz PriceService – bočna korpa se crta odmah, bez dodatnog zahteva
+        $cart = app(CartPresenter::class)->present(session('cart', []), $restaurantId, $orderType);
+
+        return view('order.app', [
+            'restaurant' => $restaurant,
+            'restaurants' => $restaurants,
+            'orderType' => $orderType,
+            'categories' => $categories,
+            'cart' => $cart,
+            'cartCount' => $cart['count'],
+            'cartTotal' => $cart['products_total'],
+            // Checkout u bočnoj korpi: dugme za potvrdu je onemogućeno dok lokal ne radi (server svakako proverava)
+            'restaurantOpen' => $restaurant ? $restaurantStatusService->isRestaurantOpen($restaurant) : false,
+        ]);
     }
 
     /**
@@ -25,13 +48,13 @@ class ProductController extends Controller
     {
         $restaurantId = session('restaurant_id');
 
-        if (!$restaurantId) {
+        if (! $restaurantId) {
             abort(404);
         }
 
         $restaurant = Restaurant::with([
             'products.category',
-            'products.category.addOns'
+            'products.category.addOns',
         ])->findOrFail($restaurantId);
 
         $products = $restaurant->products;
@@ -41,16 +64,13 @@ class ProductController extends Controller
             return $product->category->id;
         });
 
-        // sve kategorije + addons
-        $categories = Category::with('addOns')->get();
+        // samo aktivne kategorije, u redosledu iz admina + addons
+        $categories = Category::active()->ordered()->with('addOns')->get();
 
-        $najprodavanija = $restaurant->products->whereIn('name', [
-            'Mesano povrće',
-            'Hrskava piletina',
-            'Kung pao piletina',
-            'Kraljevska Piletina',
-            'Meso sa sampinjonima'
-        ]);
+        // Ista lista kao na /pocetna (config/ordering.php → bestseller_products)
+        $najprodavanija = app(MenuService::class)->bestsellers(
+            $restaurant->products->filter(fn ($product) => $product->category?->is_active)->values()
+        );
 
         return view('jelovnik.jelovnik', compact(
             'productsByCategory',
@@ -66,7 +86,7 @@ class ProductController extends Controller
     {
         $restaurantId = session('restaurant_id');
 
-        if (!$restaurantId) {
+        if (! $restaurantId) {
             abort(404);
         }
 
@@ -74,6 +94,9 @@ class ProductController extends Controller
             ->findOrFail($restaurantId);
 
         $jelo = $restaurant->products->where('id', $id)->firstOrFail();
+
+        // Proizvod iz neaktivne kategorije se ne prikazuje (ne može ni da se naruči)
+        abort_unless($jelo->category?->is_active, 404);
 
         $orderType = session('order_type', 'delivery');
 
@@ -108,7 +131,7 @@ class ProductController extends Controller
     {
         $restaurantId = session('restaurant_id');
 
-        if (!$restaurantId) {
+        if (! $restaurantId) {
             abort(404);
         }
 
@@ -116,7 +139,9 @@ class ProductController extends Controller
             ->findOrFail($restaurantId);
 
         // 👇 UČITAVAMO I ADDONS RELACIJU
-        $category = Category::where('slug', $slug)
+        // Neaktivna kategorija nije dostupna na sajtu
+        $category = Category::active()
+            ->where('slug', $slug)
             ->with('addOns')
             ->firstOrFail();
 

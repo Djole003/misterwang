@@ -2,12 +2,16 @@
 
 namespace App\Providers;
 
-use Illuminate\Support\ServiceProvider;
-use Illuminate\Support\Facades\View;
-use App\Models\Restaurant;
 use App\Models\AddOn;
-use App\Models\RestaurantContact;
 use App\Models\DeliveryZone;
+use App\Models\Restaurant;
+use App\Models\RestaurantContact;
+use App\Services\PriceService;
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\View;
+use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -16,7 +20,8 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        // Jedna instanca po zahtevu, da se lokalne cene i dodaci ne učitavaju za svaki proizvod posebno.
+        $this->app->scoped(PriceService::class);
     }
 
     /**
@@ -24,6 +29,16 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        // Provera zone dostave poziva Nominatim – najviše 10 provera u minuti po IP adresi
+        RateLimiter::for('delivery-zone-check', function (Request $request) {
+            return Limit::perMinute(10)
+                ->by($request->ip())
+                ->response(fn () => response()->json([
+                    'success' => false,
+                    'message' => 'Previše provera adrese. Sačekajte minut pa pokušajte ponovo.',
+                ], 429));
+        });
+
         View::composer('*', function ($view) {
 
             $restaurantId = session('restaurant_id');
@@ -52,8 +67,8 @@ class AppServiceProvider extends ServiceProvider
             $view->with([
                 'currentRestaurant' => $currentRestaurant,
                 'restaurantContact' => $restaurantContact,
-                'deliveryZones'     => $deliveryZones,
-                'addons'            => $addons
+                'deliveryZones' => $deliveryZones,
+                'addons' => $addons,
             ]);
         });
     }

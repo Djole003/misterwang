@@ -2,28 +2,36 @@
 
 namespace App\Http\Controllers;
 
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
-use App\Models\Product;
+use App\Exceptions\OrderPlacementException;
 use App\Models\Order;
-use App\Models\AddOn;
+use App\Models\Product;
+use App\Models\Restaurant;
+use App\Models\RestaurantProductStatus;
+use App\Services\CartPresenter;
 use App\Services\DeliveryZoneService;
 use App\Services\FirebasePushService;
+use App\Services\GeocodingService;
+use App\Services\OrderPlacementService;
+use App\Services\PriceService;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Validation\Rule;
 
 class OrderController extends Controller
 {
+    public function __construct(
+        private PriceService $priceService,
+        private GeocodingService $geocodingService,
+    ) {}
+
+    /** Najveća dozvoljena količina jedne stavke u korpi. */
+    private const MAX_QUANTITY = 50;
+
     public function addToCart(Request $request)
     {
         $validator = \Validator::make($request->all(), [
             'product_id' => 'required|exists:products,id',
-            'size'       => 'nullable|in:mala,velika',
-            'sos'        => 'nullable|string',
-            'meat'       => 'nullable|string',
-            'addons'     => 'nullable|array',
-            'quantity'   => 'required|integer|min:1',
-            'notes'      => 'nullable|string|max:255',
-            'mix_rice'   => 'nullable|string',
-            'cutlery'    => 'nullable|in:stapici,plasticni,bez',
+            ...$this->cartItemRules(),
         ]);
 
         if ($validator->fails()) {
@@ -31,47 +39,111 @@ class OrderController extends Controller
             if ($request->ajax()) {
                 return response()->json([
                     'success' => false,
-                    'errors'  => $validator->errors(),
+                    'errors' => $validator->errors(),
                 ], 422);
             }
 
             return redirect()->back()->withErrors($validator);
         }
 
-        $product = Product::findOrFail($request->product_id);
+        $product = Product::with('category')->findOrFail($request->product_id);
 
+        // Ne može u korpu: proizvod iz neaktivne kategorije ili proizvod koji nije dostupan u izabranom lokalu
+        if (! $this->isOrderableInCurrentRestaurant($product)) {
+            $message = 'Ovaj proizvod trenutno nije dostupan za poručivanje.';
+
+            if ($request->ajax()) {
+                return response()->json([
+                    'success' => false,
+                    'message' => $message,
+                    'errors' => ['product_id' => [$message]],
+                ], 422);
+            }
+
+            return redirect()->back()->with('error', $message);
+        }
+
+        // Sečuan jelo (ili sečuan sos): ljutina je obavezna
+        if ($spiceError = $this->spiceLevelError($request, $product)) {
+            return $spiceError;
+        }
+
+        // U korpu se čuvaju samo proizvod, količina i opcije – cena se uvek računa na serveru
         $cart = session('cart', []);
         $cart[] = [
             'product_id' => $product->id,
-            'quantity'   => $request->quantity,
-            'details'    => [
-                'size'     => $request->size,
-                'sos'      => $request->sos,
-                'meat'     => $request->meat,
-                'addons'   => $request->addons ?? [],
-                'notes'    => $request->notes,
-                'mix_rice' => $request->mix_rice,
-                'cutlery'  => $request->cutlery ?? 'bez',
-            ],
+            'quantity' => (int) $request->quantity,
+            'details' => $this->detailsFromRequest($request, $product),
         ];
 
         session(['cart' => $cart]);
 
         // 🔥 KLJUČNO
         if ($request->ajax()) {
-            return response()->json([
-                'success'    => true,
-                'cart_count' => count($cart),
-            ]);
+            return $this->cartResponse($cart);
         }
 
         return back()->with('success', 'Proizvod je dodat u korpu.');
     }
 
+    /**
+     * Sadržaj korpe sa cenama iz PriceService (za bočnu korpu).
+     */
+    public function cartData()
+    {
+        return $this->cartResponse(session('cart', []));
+    }
+
+    /**
+     * Promena količine stavke u korpi (bočna korpa).
+     */
+    public function updateCartQuantity(Request $request, int $index)
+    {
+        $request->validate([
+            'quantity' => 'required|integer|min:1|max:'.self::MAX_QUANTITY,
+        ]);
+
+        $cart = session('cart', []);
+
+        abort_unless(isset($cart[$index]), 404, 'Stavka ne postoji u korpi.');
+
+        $cart[$index]['quantity'] = (int) $request->quantity;
+        session(['cart' => $cart]);
+
+        return $this->cartResponse($cart);
+    }
+
+    /**
+     * Izmena opcija i količine postojeće stavke (proizvod ostaje isti).
+     */
+    public function updateCartItem(Request $request, int $index)
+    {
+        $request->validate($this->cartItemRules());
+
+        $cart = session('cart', []);
+
+        abort_unless(isset($cart[$index]), 404, 'Stavka ne postoji u korpi.');
+
+        $product = Product::find($cart[$index]['product_id'] ?? null);
+
+        if ($product && ($spiceError = $this->spiceLevelError($request, $product))) {
+            return $spiceError;
+        }
+
+        $cart[$index]['quantity'] = (int) $request->quantity;
+        $cart[$index]['details'] = $this->detailsFromRequest($request, $product);
+        session(['cart' => $cart]);
+
+        return $this->cartResponse($cart);
+    }
+
     public function showCart()
     {
+        $cart = session('cart', []);
+
         return view('order.cart', [
-            'cart' => session('cart', [])
+            'cart' => $cart,
+            'summary' => $this->cartSummaryForSession($cart),
         ]);
     }
 
@@ -82,223 +154,231 @@ class OrderController extends Controller
             return redirect()->route('order.cart');
         }
 
-        $productsTotal = $this->calculateCartProductsTotal($cart);
+        // Pregled porudžbine (stavke, opcije, ušteda) – iste cene iz PriceService kao u bočnoj korpi
+        $cartView = app(CartPresenter::class)->forSession($cart);
+        $restaurantId = $this->priceService->currentRestaurantId();
 
         return view('order.checkout', [
-            'cart'          => $cart,
-            'user'          => auth()->user(),
-            'productsTotal' => $productsTotal,
+            'cart' => $cart,
+            'cartView' => $cartView,
+            'restaurant' => $restaurantId ? Restaurant::find($restaurantId) : null,
+            'orderType' => $this->priceService->currentOrderType(),
+            'user' => auth()->user(),
+            'productsTotal' => $cartView['products_total'],
         ]);
     }
 
-    public function submitOrder(Request $request)
+    /**
+     * Slanje porudžbine. Stara forma (/checkout) dobija redirect kao i ranije,
+     * a checkout na /pocetna (AJAX/JSON) dobija JSON sa brojem porudžbine ili 422 sa greškama.
+     * Sva provera i obračun su u OrderPlacementService – ovde nema paralelne logike.
+     */
+    public function submitOrder(Request $request, OrderPlacementService $orderPlacementService)
     {
-        $cart = session('cart', []);
-        if (empty($cart)) {
-            return redirect()->back()->with('error', 'Korpa je prazna.');
+        $wantsJson = $request->expectsJson();
+        $isDelivery = $this->priceService->currentOrderType() === PriceService::ORDER_TYPE_DELIVERY;
+
+        // Isti obrazac poslat dva puta (dupli klik, refresh) ne pravi drugu porudžbinu
+        $orderToken = (string) $request->input('order_token', '');
+
+        if ($orderToken !== '' && $orderToken === session('placed_order_token') && session('last_order_id')) {
+            $existingOrder = Order::with('orderProducts.product')->find(session('last_order_id'));
+
+            if ($existingOrder) {
+                return $wantsJson
+                    ? $this->orderPlacedResponse($existingOrder, true)
+                    : redirect()->route('order.thankyou');
+            }
         }
 
-        DB::beginTransaction();
+        $validator = \Validator::make($request->all(), [
+            'ime' => 'required|string|max:100',
+            'telefon' => [$isDelivery ? 'required' : 'nullable', 'string', 'max:30'],
+            'adresa' => [$isDelivery ? 'required' : 'nullable', 'string', 'max:255'],
+            'napomena' => 'nullable|string|max:500',
+        ], [
+            'ime.required' => 'Unesite ime i prezime.',
+            'telefon.required' => 'Unesite broj telefona.',
+            'adresa.required' => 'Adresa je obavezna za dostavu.',
+        ]);
+
+        if ($validator->fails()) {
+            return $this->orderFailedResponse($request, $validator->errors()->toArray());
+        }
+
+        // Zaključavanje po sesiji: dva istovremena zahteva ne mogu da naprave dve porudžbine
+        $lock = Cache::lock('order-submit:'.session()->getId(), 20);
+
+        if (! $lock->get()) {
+            return $this->orderFailedResponse($request, ['cart' => 'Porudžbina se već šalje, sačekajte trenutak.'], 409);
+        }
 
         try {
-            $orderType = session('order_type', 'delivery');
+            $order = $orderPlacementService->place(
+                session('cart', []),
+                $validator->validated(),
+                $this->priceService->currentRestaurantId(),
+                $this->priceService->currentOrderType(),
+                auth()->id()
+            );
+        } catch (OrderPlacementException $e) {
+            // Korpa i uneti podaci ostaju – korisnik ispravi i pošalje ponovo
+            return $this->orderFailedResponse($request, $e->errors());
+        } catch (\Throwable $e) {
+            \Log::error('Slanje porudžbine nije uspelo', ['error' => $e->getMessage()]);
 
-            $deliveryPrice = 0;
-            $deliveryZone  = null;
-
-            if ($orderType === 'delivery') {
-                if (empty($request->adresa)) {
-                    DB::rollBack();
-                    return redirect()->back()->withErrors([
-                        'adresa' => 'Adresa je obavezna za dostavu.'
-                    ]);
-                }
-
-                $coords = $this->getCoordinatesFromAddress($request->adresa);
-                if (!$coords) {
-                    DB::rollBack();
-                    return redirect()->back()->withErrors([
-                        'adresa' => 'Nije moguće odrediti lokaciju sa unete adrese.'
-                    ]);
-                }
-
-                $zoneService = new DeliveryZoneService();
-                $zone = $zoneService->getZoneForCoordinates($coords[0], $coords[1]);
-
-                if (!$zone) {
-                    DB::rollBack();
-
-                    return redirect()->back()->withErrors([
-                        'adresa' => 'Ne vršimo dostavu na ovu adresu.'
-                    ]);
-                }
-
-                $productsTotal = $this->calculateCartProductsTotal($cart);
-
-                if ($productsTotal < $zone['minimum']) {
-                    DB::rollBack();
-
-                    return redirect()->back()->withErrors([
-                        'minimum' => 'Minimalni iznos za zonu ' .
-                                    $zone['name'] .
-                                    ' je ' . $zone['minimum'] . ' RSD'
-                    ]);
-                }
-
-                // --- GLAVNA IZMJENA ZA DOSTAVU PO LOKALIMA ---
-
-                $restaurantId = session('restaurant_id');
-
-                if ($restaurantId == 1) {
-                    $deliveryPrice = $zone['price'];
-                } else {
-                    $deliveryPrice = 0;
-                }
-
-                $deliveryZone = $zone['name'];
-            }
-
-            $order = Order::create([
-                'user_id'        => auth()->id(),
-                'restaurant_id'  => session('restaurant_id'),
-                'status'         => 'primljena',
-                'order_type'     => $orderType,
-                'total_price'    => 0,
-                'delivery_zone'  => $deliveryZone,
-                'delivery_price' => $deliveryPrice,
-                'delivery_info'  => [
-                    'ime'      => $request->ime,
-                    'telefon'  => $orderType === 'delivery' ? $request->telefon : null,
-                    'adresa'   => $orderType === 'delivery' ? $request->adresa : null,
-                    'napomena' => $request->napomena,
-                ],
-            ]);
-
-            foreach ($cart as $item) {
-                $order->orderProducts()->create([
-                    'product_id' => $item['product_id'],
-                    'quantity'   => $item['quantity'],
-                    'details'    => $item['details'],
-                ]);
-            }
-
-            $order->refresh()->load('orderProducts.product');
-
-            $order->update([
-                'total_price' => $order->calculateTotalPrice()
-            ]);
-
-            DB::commit();
-
-            try {
-                FirebasePushService::sendNewOrderNotification($order->id);
-            } catch (\Throwable $e) {
-                \Log::error('FCM push failed', [
-                    'order_id' => $order->id,
-                    'error'    => $e->getMessage(),
-                ]);
-            }
-
-            session()->forget('cart');
-
-            return redirect()->route('order.thankyou');
-
-        } catch (\Exception $e) {
-            DB::rollBack();
-            return redirect()->back()->with('error', $e->getMessage());
-        }
-    }
-
-    private function calculateCartProductsTotal(array $cart): float
-    {
-        $total = 0;
-
-        foreach ($cart as $item) {
-            $product = Product::find($item['product_id']);
-            if (!$product) continue;
-
-            $price = $product->price;
-
-            $details = $item['details'] ?? [];
-
-            if (($details['size'] ?? null) === 'velika') {
-                $price += 200;
-            }
-
-            if (!empty($details['addons'])) {
-                $price += AddOn::whereIn('id', $details['addons'])->sum('price');
-            }
-
-            $total += $price * $item['quantity'];
+            return $this->orderFailedResponse($request, ['cart' => 'Porudžbina trenutno ne može da se pošalje. Pokušajte ponovo.'], 500);
+        } finally {
+            $lock->release();
         }
 
-        return $total;
-    }
+        try {
+            FirebasePushService::sendNewOrderNotification($order->id);
+        } catch (\Throwable $e) {
+            \Log::error('FCM push failed', [
+                'order_id' => $order->id,
+                'error' => $e->getMessage(),
+            ]);
+        }
 
-    private function getCoordinatesFromAddress($address)
-    {
-        $query = urlencode($address . ', Beograd, Srbija');
-        $url = "https://nominatim.openstreetmap.org/search?q={$query}&format=json&limit=1";
-
-        $context = stream_context_create([
-            'http' => [
-                'header' => "User-Agent: MisterWangApp/1.0\r\n"
-            ]
+        session()->forget('cart');
+        session([
+            'last_order_id' => $order->id,
+            'placed_order_token' => $orderToken !== '' ? $orderToken : null,
         ]);
 
-        $response = @file_get_contents($url, false, $context);
-        if (!$response) return null;
+        return $wantsJson
+            ? $this->orderPlacedResponse($order->load('orderProducts.product'))
+            : redirect()->route('order.thankyou');
+    }
 
-        $data = json_decode($response, true);
-        if (empty($data)) return null;
+    /**
+     * @param  array<string, string|list<string>>  $errors
+     */
+    private function orderFailedResponse(Request $request, array $errors, int $status = 422)
+    {
+        $errors = array_map(fn ($messages) => (array) $messages, $errors);
 
-        return [
-            (float) $data[0]['lat'],
-            (float) $data[0]['lon']
-        ];
+        if ($request->expectsJson()) {
+            return response()->json([
+                'success' => false,
+                'message' => (string) collect($errors)->flatten()->first(),
+                'errors' => $errors,
+            ], $status);
+        }
+
+        // Greške za korpu/lokal su opšte poruke, ostale idu uz polja forme
+        $general = collect($errors)->only(['cart', 'restaurant'])->flatten()->first();
+
+        $redirect = redirect()->back()->withInput()->withErrors(collect($errors)->except(['cart', 'restaurant'])->all());
+
+        return $general ? $redirect->with('error', $general) : $redirect;
+    }
+
+    private function orderPlacedResponse(Order $order, bool $duplicate = false)
+    {
+        return response()->json([
+            'success' => true,
+            'duplicate' => $duplicate,
+            'order' => [
+                'id' => $order->id,
+                'order_type' => $order->order_type,
+                'products_total' => (float) $order->total_price - (float) $order->delivery_price,
+                'delivery_price' => (float) $order->delivery_price,
+                'delivery_zone' => $order->delivery_zone,
+                'total' => (float) $order->total_price,
+                'name' => $order->delivery_info['ime'] ?? null,
+                'address' => $order->delivery_info['adresa'] ?? null,
+                'items' => $order->orderProducts->map(fn ($item) => [
+                    'name' => $item->product->name ?? 'Proizvod',
+                    'quantity' => (int) $item->quantity,
+                    'line_total' => (float) $item->line_total,
+                ])->values(),
+            ],
+            'cart' => app(CartPresenter::class)->forSession([]),
+        ]);
+    }
+
+    /**
+     * Obračun korpe za lokal i tip porudžbine iz sesije.
+     *
+     * @param  array<int, array<string, mixed>>  $cart
+     * @return array{items: array<int, array<string, mixed>>, products_total: float, discount_total: float}
+     */
+    private function cartSummaryForSession(array $cart): array
+    {
+        return $this->priceService->cartSummary(
+            $cart,
+            $this->priceService->currentRestaurantId(),
+            $this->priceService->currentOrderType()
+        );
+    }
+
+    /**
+     * Koordinate adrese (keširano u GeocodingService – provera zone i slanje porudžbine dele isti rezultat).
+     *
+     * @return array{0: float, 1: float}|null
+     */
+    private function getCoordinatesFromAddress(string $address): ?array
+    {
+        return $this->geocodingService->coordinatesFor($address);
     }
 
     public function checkDeliveryZone(Request $request)
     {
-        if (!$request->filled('address')) {
+        if (! $request->filled('address')) {
             return response()->json(['success' => false]);
         }
 
-        $coords = $this->getCoordinatesFromAddress($request->address);
-        if (!$coords) {
+        // Prekratke adrese ne šaljemo Nominatimu
+        if (mb_strlen(trim((string) $request->address)) < 5) {
             return response()->json([
                 'success' => false,
-                'message' => 'Adresa nije pronađena'
+                'message' => 'Unesite punu adresu (ulica i broj).',
             ]);
         }
 
-        $zoneService = new DeliveryZoneService();
+        $coords = $this->getCoordinatesFromAddress((string) $request->address);
+        if (! $coords) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Adresa nije pronađena',
+            ]);
+        }
+
+        $zoneService = new DeliveryZoneService;
         $zone = $zoneService->getZoneForCoordinates($coords[0], $coords[1]);
 
-        if (!$zone) {
+        if (! $zone) {
             return response()->json([
                 'success' => false,
-                'message' => 'Ne vršimo dostavu na ovu adresu'
+                'message' => 'Ne vršimo dostavu na ovu adresu',
             ]);
         }
 
-        $restaurantId = session('restaurant_id');
+        $price = $this->priceService->deliveryPrice($this->priceService->currentRestaurantId(), $zone);
 
-        $price = ($restaurantId == 1) ? $zone['price'] : 0;
+        // Celi dinari se šalju kao ceo broj (prikaz "250", ne "250.0").
+        $price = fmod($price, 1.0) === 0.0 ? (int) $price : $price;
 
         return response()->json([
             'success' => true,
-            'zone'    => $zone['name'],
-            'price'   => $price,
-            'minimum' => $zone['minimum']
+            'zone' => $zone['name'],
+            'price' => $price,
+            'minimum' => $zone['minimum'],
         ]);
     }
 
-    public function removeFromOrder($index)
+    public function removeFromOrder(Request $request, $index)
     {
         $cart = session()->get('cart', []);
 
-        if (!isset($cart[$index])) {
+        if (! isset($cart[$index])) {
+            // Bočna korpa (JSON) dobija 404, stara stranica korpe redirect kao i ranije
+            if ($request->expectsJson()) {
+                return response()->json(['success' => false, 'message' => 'Stavka ne postoji u korpi.'], 404);
+            }
+
             return redirect()->route('order.cart')
                 ->with('error', 'Stavka ne postoji u korpi.');
         }
@@ -308,8 +388,113 @@ class OrderController extends Controller
 
         session()->put('cart', $cart);
 
+        if ($request->expectsJson()) {
+            return $this->cartResponse($cart);
+        }
+
         return redirect()->route('order.cart')
             ->with('success', 'Proizvod je uklonjen iz korpe.');
+    }
+
+    /**
+     * Proizvod može da se naruči samo ako mu je kategorija aktivna i ako je dostupan u lokalu iz sesije.
+     * (Pri slanju porudžbine OrderPlacementService proverava isto još jednom.)
+     */
+    private function isOrderableInCurrentRestaurant(Product $product): bool
+    {
+        if (! $product->category?->is_active) {
+            return false;
+        }
+
+        $restaurantId = $this->priceService->currentRestaurantId();
+
+        return $restaurantId !== null && RestaurantProductStatus::query()
+            ->where('restaurant_id', $restaurantId)
+            ->where('product_id', $product->id)
+            ->where('is_available', true)
+            ->exists();
+    }
+
+    /**
+     * Pravila za opcije stavke (dodavanje i izmena). Cena se nikad ne prima od klijenta.
+     *
+     * @return array<string, mixed>
+     */
+    private function cartItemRules(): array
+    {
+        return [
+            'size' => 'nullable|in:mala,velika',
+            // Samo ponuđeni sosevi i meso (config/ordering.php)
+            'sos' => ['nullable', 'string', Rule::in(config('ordering.sauces', []))],
+            'meat' => ['nullable', 'string', Rule::in(config('ordering.meats', []))],
+            // Ljutina samo iz ponuđenih vrednosti (config/ordering.php → spice_levels)
+            'spice' => ['nullable', 'string', Rule::in(config('ordering.spice_levels', []))],
+            'addons' => 'nullable|array',
+            'addons.*' => 'integer',
+            'quantity' => 'required|integer|min:1|max:'.self::MAX_QUANTITY,
+            'notes' => 'nullable|string|max:255',
+            'mix_rice' => 'nullable|string|in:da,ne',
+            'cutlery' => 'nullable|in:stapici,plasticni,bez',
+        ];
+    }
+
+    /**
+     * Opcije stavke iz zahteva, u istom obliku kao do sada (details u korpi i order_product).
+     *
+     * @return array<string, mixed>
+     */
+    private function detailsFromRequest(Request $request, ?Product $product = null): array
+    {
+        return [
+            'size' => $request->size,
+            'sos' => $request->sos,
+            'meat' => $request->meat,
+            // Ljutina se čuva samo kada je stavka traži (sečuan jelo ili sečuan sos)
+            'spice' => $product?->requiresSpiceLevel($request->sos) ? $request->spice : null,
+            'addons' => array_values(array_map('intval', $request->addons ?? [])),
+            'notes' => $request->notes,
+            'mix_rice' => $request->mix_rice,
+            'cutlery' => $request->cutlery ?? 'bez',
+        ];
+    }
+
+    /**
+     * Greška kada sečuan stavka nema izabranu ljutinu (vrednost je već proverena u cartItemRules).
+     */
+    private function spiceLevelError(Request $request, Product $product)
+    {
+        if (! $product->requiresSpiceLevel($request->sos) || filled($request->spice)) {
+            return null;
+        }
+
+        $message = 'Izaberite ljutinu.';
+
+        if ($request->ajax() || $request->expectsJson()) {
+            return response()->json([
+                'success' => false,
+                'message' => $message,
+                'errors' => ['spice' => [$message]],
+            ], 422);
+        }
+
+        return redirect()->back()->withErrors(['spice' => $message])->with('error', $message);
+    }
+
+    /**
+     * JSON odgovor sa kompletnom korpom (header i bočna korpa se crtaju iz ovih podataka).
+     *
+     * @param  array<int, array<string, mixed>>  $cart
+     */
+    private function cartResponse(array $cart)
+    {
+        $payload = app(CartPresenter::class)->forSession($cart);
+
+        return response()->json([
+            'success' => true,
+            'cart_count' => $payload['count'],
+            'cart_total' => $payload['products_total'],
+            'cart' => $payload,
+        ]);
     }
 
     public function thankyou()

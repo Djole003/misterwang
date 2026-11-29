@@ -2,9 +2,9 @@
 
 namespace App\Models;
 
+use App\Services\PriceService;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
-use App\Models\RestaurantProductStatus;
 
 class Product extends Model
 {
@@ -23,47 +23,85 @@ class Product extends Model
         'has_sos',
         'has_meat',
         'has_rice_option',
+        'has_spice_level',
     ];
+
+    protected function casts(): array
+    {
+        return [
+            // Sečuan jelo: obavezan izbor ljutine (config/ordering.php → spice_levels)
+            'has_spice_level' => 'boolean',
+        ];
+    }
+
+    /**
+     * Da li stavka mora da ima izabranu ljutinu: sečuan jelo ili izabran sečuan sos.
+     */
+    public function requiresSpiceLevel(?string $sauce = null): bool
+    {
+        return (bool) $this->has_spice_level
+            || ($sauce !== null && in_array($sauce, config('ordering.spice_required_sauces', []), true));
+    }
+
+    /**
+     * Naziv za poređenje: mala slova, bez dijakritika i viška razmaka ("Meso sa šampinjonima" = "meso sa sampinjonima").
+     */
+    public static function normalizeName(string $name): string
+    {
+        $name = strtr(mb_strtolower(trim($name)), ['š' => 's', 'č' => 'c', 'ć' => 'c', 'ž' => 'z', 'đ' => 'dj']);
+
+        return (string) preg_replace('/\s+/u', ' ', $name);
+    }
 
     /*
     |--------------------------------------------------------------------------
-    | ACCESSOR ZA CENU (PO LOKALU + POPUST)
+    | ACCESSORI ZA CENU (tanak omotač oko PriceService)
     |--------------------------------------------------------------------------
+    | Koriste lokal i tip porudžbine iz sesije – samo za prikaz u view-ovima.
+    | Obračun korpe i porudžbine ide direktno kroz PriceService.
     */
-    public function getPriceAttribute()
+
+    /**
+     * Snižena cena jednog komada za lokal i tip porudžbine iz sesije.
+     */
+    public function getPriceAttribute(): float
     {
-        $type = session('order_type', 'delivery');
-        $restaurantId = session('restaurant_id');
+        return app(PriceService::class)->currentDiscountedPrice($this);
+    }
 
-        // Ako je proizvod učitan preko relacije restorana (pivot postoji)
-        if ($this->pivot && isset($this->pivot->price_delivery)) {
+    /**
+     * Osnovna (nesnižena) cena za lokal i tip porudžbine iz sesije.
+     */
+    public function getBasePriceAttribute(): float
+    {
+        return app(PriceService::class)->currentBasePrice($this);
+    }
 
-            $basePrice = $type === 'takeaway'
-                ? $this->pivot->price_takeaway
-                : $this->pivot->price_delivery;
+    /**
+     * Procenat popusta koji važi za proizvod (0 za piće).
+     */
+    public function getDiscountPercentAttribute(): int
+    {
+        return app(PriceService::class)->discountPercent($this);
+    }
 
-        } else {
-            // fallback ako nije učitan preko restorana
-            $basePrice = $type === 'takeaway'
-                ? $this->price_takeaway
-                : $this->price_delivery;
+    /**
+     * URL slike: podržava slike iz public/assets, nove otpremljene slike (storage/products/...)
+     * i stare otpremljene putanje bez prefiksa (products/...).
+     */
+    public function getImageUrlAttribute(): ?string
+    {
+        if (! $this->image_path) {
+            return null;
         }
 
-        // --- LOGIKA POPUSTA ---
-        $isPice = false;
-
-        if ($this->relationLoaded('category')) {
-            $isPice = ($this->category->slug === 'pice');
-        } elseif ($this->category) {
-            $isPice = ($this->category->slug === 'pice');
+        if (str_starts_with($this->image_path, 'http')
+            || str_starts_with($this->image_path, 'assets/')
+            || str_starts_with($this->image_path, 'storage/')) {
+            return asset($this->image_path);
         }
 
-        // 15% popust osim za piće
-        if (!$isPice) {
-            $basePrice = round($basePrice * 0.85);
-        }
-
-        return $basePrice;
+        return asset('storage/'.$this->image_path);
     }
 
     /*
@@ -117,7 +155,7 @@ class Product extends Model
     {
         $restaurantId = session('restaurant_id');
 
-        if (!$restaurantId) {
+        if (! $restaurantId) {
             return true;
         }
 
@@ -125,7 +163,7 @@ class Product extends Model
             ->where('restaurant_id', $restaurantId)
             ->first();
 
-        if (!$status) {
+        if (! $status) {
             return true;
         }
 

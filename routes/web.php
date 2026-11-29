@@ -1,45 +1,63 @@
 <?php
 
-use Illuminate\Support\Facades\Route;
-use Illuminate\Support\Facades\DB;
-
-use App\Http\Middleware\EnsureRestaurantSelected;
-use App\Http\Middleware\RestrictAdminToRestaurant;
-
-use App\Http\Controllers\ProductController;
-use App\Http\Controllers\OrderController;
-use App\Http\Controllers\ContactController;
-use App\Http\Controllers\DeliveryController;
-use App\Http\Controllers\RestaurantSelectController;
-
-use App\Http\Controllers\AdminUserController;
+use App\Http\Controllers\Admin\AccountController;
+use App\Http\Controllers\Admin\AdminCategoryController;
 use App\Http\Controllers\Admin\AdminOrderController;
 use App\Http\Controllers\Admin\AdminProductController;
+use App\Http\Controllers\Admin\DashboardController as AdminDashboardController;
+use App\Http\Controllers\Admin\ReportController;
+use App\Http\Controllers\Admin\RestaurantSettingsController;
 use App\Http\Controllers\Admin\RestaurantStatusController;
-
+use App\Http\Controllers\AdminUserController;
+use App\Http\Controllers\ContactController;
+use App\Http\Controllers\OrderController;
+use App\Http\Controllers\ProductController;
+use App\Http\Controllers\RestaurantSelectController;
+use App\Http\Middleware\EnsureRestaurantSelected;
+use App\Http\Middleware\RestrictAdminToRestaurant;
+use Illuminate\Support\Facades\Route;
 
 require __DIR__.'/auth.php';
 
-
 /*
 |--------------------------------------------------------------------------
-| ROOT – IZBOR LOKALA
+| ROOT – ODMAH NA STRANICU ZA PORUČIVANJE
 |--------------------------------------------------------------------------
+| Zadržava lokal iz sesije, a ako ga nema bira podrazumevani (config/ordering.php).
+| Lokal se menja iz header-a; stara stranica za izbor lokala je na GET /izaberi-lokal.
 */
 Route::get('/', function () {
 
-    // Ako je ulogovan admin – ide direktno na početnu
+    // Ako je ulogovan admin – ide direktno na početnu (njegov lokal postavlja EnsureRestaurantSelected)
     if (auth()->check() && auth()->user()->role === 'admin') {
         return redirect()->route('index');
     }
 
-    // Inače normalno prikazujemo izbor lokala
+    // Bez nijednog aktivnog lokala ostaje stara stranica za izbor lokala
+    if (! app(\App\Services\RestaurantSelectionService::class)->ensureSelected()) {
+        return redirect()->route('select.restaurant');
+    }
+
+    return redirect()->route('index');
+
+})->name('home');
+
+/*
+|--------------------------------------------------------------------------
+| GET – STARA STRANICA ZA IZBOR LOKALA (dostupna, ali se ne prikazuje pri otvaranju sajta)
+|--------------------------------------------------------------------------
+*/
+Route::get('/izaberi-lokal', function () {
+
+    if (auth()->check() && auth()->user()->role === 'admin') {
+        return redirect()->route('index');
+    }
+
     return app(RestaurantSelectController::class)->index(
         app(\App\Services\RestaurantStatusService::class)
     );
 
 })->name('select.restaurant');
-
 
 /*
 |--------------------------------------------------------------------------
@@ -84,7 +102,6 @@ Route::middleware([EnsureRestaurantSelected::class])->group(function () {
     Route::post('/kontakt/recenzija', [ContactController::class, 'submitReview'])
         ->name('contact.review.submit');
 
-
     /*
     |--------------------------------------------------------------------------
     | API – STATUS RESTORANA (SADA ISPRAVNO UNUTAR MIDDLEWARE-a)
@@ -94,17 +111,17 @@ Route::middleware([EnsureRestaurantSelected::class])->group(function () {
 
         $restaurantId = session('restaurant_id');
 
-        if (!$restaurantId) {
+        if (! $restaurantId) {
             return response()->json([
-                'open' => true
+                'open' => true,
             ]);
         }
 
         $restaurant = \App\Models\Restaurant::find($restaurantId);
 
-        if (!$restaurant) {
+        if (! $restaurant) {
             return response()->json([
-                'open' => true
+                'open' => true,
             ]);
         }
 
@@ -114,11 +131,10 @@ Route::middleware([EnsureRestaurantSelected::class])->group(function () {
 
         return response()->json([
             'open' => $isOpen,
-            'opens_at' => $service->getOpeningTime($restaurant)
+            'opens_at' => $service->getOpeningTime($restaurant),
         ]);
 
     });
-
 
     /*
     |--------------------------------------------------------------------------
@@ -126,26 +142,36 @@ Route::middleware([EnsureRestaurantSelected::class])->group(function () {
     |--------------------------------------------------------------------------
     */
     Route::get('/korpa', [OrderController::class, 'showCart'])
-            ->name('order.cart');
+        ->name('order.cart');
 
-        Route::post('/cart/add', [OrderController::class, 'addToCart'])
-            ->name('cart.add');
+    Route::post('/cart/add', [OrderController::class, 'addToCart'])
+        ->name('cart.add');
 
-        Route::delete('/korpa/ukloni/{index}', [OrderController::class, 'removeFromOrder'])
-            ->name('order.remove');
+    Route::delete('/korpa/ukloni/{index}', [OrderController::class, 'removeFromOrder'])
+        ->name('order.remove');
 
-        Route::get('/checkout', [OrderController::class, 'checkout'])
-            ->middleware('restaurant.open')
-            ->name('order.checkout');
+    // Bočna korpa (JSON): sadržaj, promena količine i izmena stavke po indeksu
+    Route::get('/korpa/podaci', [OrderController::class, 'cartData'])
+        ->name('cart.data');
 
-        Route::post('/poruci/zavrsi', [OrderController::class, 'submitOrder'])
-            ->middleware('restaurant.open')
-            ->name('order.submit');
+    Route::patch('/korpa/{index}/kolicina', [OrderController::class, 'updateCartQuantity'])
+        ->whereNumber('index')
+        ->name('cart.quantity');
 
-        Route::get('/thankyou', [OrderController::class, 'thankyou'])
-            ->name('order.thankyou');
+    Route::put('/korpa/{index}', [OrderController::class, 'updateCartItem'])
+        ->whereNumber('index')
+        ->name('cart.update');
 
+    Route::get('/checkout', [OrderController::class, 'checkout'])
+        ->middleware('restaurant.open')
+        ->name('order.checkout');
 
+    Route::post('/poruci/zavrsi', [OrderController::class, 'submitOrder'])
+        ->middleware('restaurant.open')
+        ->name('order.submit');
+
+    Route::get('/thankyou', [OrderController::class, 'thankyou'])
+        ->name('order.thankyou');
 
     /*
     |--------------------------------------------------------------------------
@@ -154,7 +180,7 @@ Route::middleware([EnsureRestaurantSelected::class])->group(function () {
     */
     Route::get('/select-order-type/{type}', function ($type) {
 
-        if (!in_array($type, ['delivery', 'takeaway'])) {
+        if (! in_array($type, ['delivery', 'takeaway'])) {
             $type = 'delivery';
         }
 
@@ -163,13 +189,9 @@ Route::middleware([EnsureRestaurantSelected::class])->group(function () {
         return response()->json(['status' => 'ok']);
     });
 
-
     Route::post('/check-delivery-zone', [OrderController::class, 'checkDeliveryZone'])
+        ->middleware('throttle:delivery-zone-check')
         ->name('delivery.zone.check');
-
-    Route::post('/delivery/check', [DeliveryController::class, 'check'])
-        ->name('delivery.check');
-
 
     /*
     |--------------------------------------------------------------------------
@@ -183,15 +205,14 @@ Route::middleware([EnsureRestaurantSelected::class])->group(function () {
         }
 
         $request->validate([
-            'restaurant_id' => 'required|exists:restaurants,id'
+            'restaurant_id' => 'required|exists:restaurants,id',
         ]);
 
         session(['restaurant_id' => $request->restaurant_id]);
 
         return back();
 
-    })->name('admin.switchRestaurant');
-
+    })->middleware('auth')->name('admin.switchRestaurant');
 
     /*
     |--------------------------------------------------------------------------
@@ -211,8 +232,14 @@ Route::middleware([EnsureRestaurantSelected::class])->group(function () {
 
             Route::post('/users/{id}/toggle-active', [AdminUserController::class, 'toggleActive'])
                 ->name('users.toggleActive');
-        });
 
+            // Kategorije su zajedničke za sve lokale – samo editor
+            Route::resource('categories', AdminCategoryController::class)->except(['show']);
+
+            // Zajednički katalog proizvoda (dodavanje, izmena, brisanje) – samo editor.
+            // Admin lokala vidi listu i menja dostupnost samo za svoj lokal (grupa ispod).
+            Route::resource('products', AdminProductController::class)->except(['index', 'show']);
+        });
 
     /*
     |--------------------------------------------------------------------------
@@ -222,57 +249,68 @@ Route::middleware([EnsureRestaurantSelected::class])->group(function () {
     Route::middleware([
         'auth',
         'role:admin,editor',
-        RestrictAdminToRestaurant::class
+        RestrictAdminToRestaurant::class,
     ])
-    ->prefix('admin')
-    ->name('admin.')
-    ->group(function () {
+        ->prefix('admin')
+        ->name('admin.')
+        ->group(function () {
 
-        Route::get('/dashboard', function () {
+            Route::get('/dashboard', [AdminDashboardController::class, 'index'])->name('dashboard');
 
-            $restaurantId = session('restaurant_id');
+            Route::post('/restaurant/toggle', [RestaurantStatusController::class, 'toggle'])
+                ->name('restaurant.toggle');
 
-            $restaurantOpen = DB::table('restaurant_status')
-                ->where('restaurant_id', $restaurantId)
-                ->value('is_open');
+            // Lista proizvoda (admin + editor); izmena kataloga je u editor grupi iznad
+            Route::resource('products', AdminProductController::class)->only(['index']);
 
-            return view('admin.dashboard', compact('restaurantOpen'));
+            Route::post(
+                'products/{product}/toggle-availability',
+                [AdminProductController::class, 'toggleAvailability']
+            )->name('products.toggleAvailability');
 
-        })->name('dashboard');
+            // Lokalna cena – samo za lokal iz sesije (admin je zaključan na svoj lokal)
+            Route::patch(
+                'products/{product}/local-price',
+                [AdminProductController::class, 'updateLocalPrice']
+            )->name('products.localPrice');
 
+            // Podešavanja lokala (lokal iz sesije – admin samo svoj, editor izabrani)
+            Route::get('/restaurant/settings', [RestaurantSettingsController::class, 'edit'])
+                ->name('restaurant.settings');
+            Route::put('/restaurant/settings/details', [RestaurantSettingsController::class, 'updateDetails'])
+                ->name('restaurant.settings.details');
+            Route::put('/restaurant/settings/hours', [RestaurantSettingsController::class, 'updateHours'])
+                ->name('restaurant.settings.hours');
+            Route::put('/restaurant/settings/delivery', [RestaurantSettingsController::class, 'updateDelivery'])
+                ->name('restaurant.settings.delivery');
 
-        Route::post('/restaurant/toggle', [RestaurantStatusController::class, 'toggle'])
-            ->name('restaurant.toggle');
+            // Izveštaji (admin: svoj lokal; editor: izabrani lokal ili svi lokali)
+            Route::get('/reports', [ReportController::class, 'index'])->name('reports');
 
+            // Promena lozinke – forma šalje na postojeću Breeze rutu password.update
+            Route::get('/account/password', [AccountController::class, 'password'])->name('account.password');
 
-        Route::resource('products', AdminProductController::class);
+            // ORDER RUTE
+            // Samo lista – edit/update/destroy ne postoje u kontroleru (rute su vraćale grešku 500)
+            Route::resource('orders', AdminOrderController::class)
+                ->only(['index']);
 
-        Route::post(
-            'products/{product}/toggle-availability',
-            [AdminProductController::class, 'toggleAvailability']
-        )->name('products.toggleAvailability');
+            Route::post('orders/{order}/accept', [AdminOrderController::class, 'accept'])
+                ->name('orders.accept');
 
+            Route::post('orders/{order}/ready', [AdminOrderController::class, 'ready'])
+                ->name('orders.ready');
 
-        // ORDER RUTE
-        Route::resource('orders', AdminOrderController::class)
-            ->except(['show', 'create', 'store']);
+            // 👇 NOVA RUTA ZA ODBIJANJE
+            Route::post('orders/{order}/reject', [AdminOrderController::class, 'reject'])
+                ->name('orders.reject');
 
-        Route::post('orders/{order}/accept', [AdminOrderController::class, 'accept'])
-            ->name('orders.accept');
+            Route::get('/orders/history', [AdminOrderController::class, 'history'])
+                ->name('orders.history');
 
-        Route::post('orders/{order}/ready', [AdminOrderController::class, 'ready'])
-            ->name('orders.ready');
-
-        // 👇 NOVA RUTA ZA ODBIJANJE
-        Route::post('orders/{order}/reject', [AdminOrderController::class, 'reject'])
-            ->name('orders.reject');
-
-        Route::get('/orders/history', [AdminOrderController::class, 'history'])
-            ->name('orders.history');
-
-        Route::get('/orders/{id}/details', [AdminOrderController::class, 'show'])
-            ->name('orders.details');
-    });
+            Route::get('/orders/{id}/details', [AdminOrderController::class, 'show'])
+                ->name('orders.details');
+        });
 
     /*
     |--------------------------------------------------------------------------
@@ -281,6 +319,10 @@ Route::middleware([EnsureRestaurantSelected::class])->group(function () {
     */
     Route::middleware(['auth'])->group(function () {
 
+        // Moj profil: podaci naloga i promena lozinke (forma šalje na Breeze rutu password.update)
+        Route::get('/profil', [\App\Http\Controllers\UserProfileController::class, 'show'])
+            ->name('user.profile');
+
         Route::get('/profile/orders', [\App\Http\Controllers\UserOrderController::class, 'index'])
             ->name('user.orders.index');
 
@@ -288,21 +330,4 @@ Route::middleware([EnsureRestaurantSelected::class])->group(function () {
             ->name('orders.repeat');
     });
 
-});
-
-
-/*
-|--------------------------------------------------------------------------
-| DEBUG RUTE (SAMO ZA LOKALNI RAD)
-|--------------------------------------------------------------------------
-*/
-Route::get('/debug-time', function () {
-    return [
-        'now' => \Carbon\Carbon::now()->toDateTimeString(),
-        'dayOfWeek' => \Carbon\Carbon::now()->dayOfWeek,
-    ];
-});
-
-Route::get('/debug-session', function () {
-    return session()->all();
 });

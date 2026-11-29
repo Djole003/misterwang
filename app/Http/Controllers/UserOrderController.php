@@ -2,30 +2,40 @@
 
 namespace App\Http\Controllers;
 
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Auth;
 use App\Models\Order;
-use App\Models\AddOn;
+use Illuminate\Support\Facades\Auth;
 
 class UserOrderController extends Controller
 {
+    /** Porudžbine koje još traju (prikazuju se odvojeno od istorije). */
+    public const ACTIVE_STATUSES = ['primljena', 'u_pripremi', 'dostavlja_se'];
+
     /**
      * 📦 Prikaz svih narudžbina za prijavljenog korisnika
      */
     public function index()
     {
-        $user = Auth::user();
-
-        // Mapiranje dodataka: [id => naziv]
-        $addonsMap = AddOn::pluck('name', 'id')->toArray();
-
-        // Učitavanje porudžbina sa stavkama i proizvodima
-        $orders = Order::with('orderProducts.product')
-            ->where('user_id', $user->id)
+        // Samo porudžbine prijavljenog korisnika, sa stavkama, proizvodima i lokalom
+        $orders = Order::with(['orderProducts.product', 'restaurant'])
+            ->where('user_id', Auth::id())
             ->latest()
             ->get();
 
-        return view('user.orders.index', compact('orders', 'addonsMap'));
+        // "Ukupno potrošeno" = samo prihvaćene porudžbine (ista definicija kao promet u adminu: Order::REVENUE_STATUSES)
+        $spentOrders = $orders->filter(fn (Order $order) => in_array($order->status, Order::REVENUE_STATUSES, true));
+
+        $stats = [
+            'total_orders' => $orders->count(),
+            'completed_orders' => $spentOrders->count(),
+            'total_spent' => (float) $spentOrders->sum('total_price'),
+        ];
+
+        return view('user.orders.index', [
+            'orders' => $orders,
+            'activeOrders' => $orders->filter(fn (Order $order) => in_array($order->status, self::ACTIVE_STATUSES, true))->values(),
+            'historyOrders' => $orders->reject(fn (Order $order) => in_array($order->status, self::ACTIVE_STATUSES, true))->values(),
+            'stats' => $stats,
+        ]);
     }
 
     /**
@@ -34,7 +44,8 @@ class UserOrderController extends Controller
     public function repeat(Order $order)
     {
         // 🔐 Sigurnost: korisnik može ponoviti samo SVOJU porudžbinu
-        if ($order->user_id !== Auth::id()) {
+        // (poređenje kao brojeva – neki drajveri baze vraćaju ID kao string)
+        if ((int) $order->user_id !== (int) Auth::id()) {
             abort(403);
         }
 
@@ -43,12 +54,12 @@ class UserOrderController extends Controller
 
         $cart = [];
 
-        // 📋 Prebaci stavke iz porudžbine u korpu
+        // 📋 Prebaci stavke iz porudžbine u korpu (cene se ponovo računaju po današnjem cenovniku)
         foreach ($order->orderProducts as $item) {
             $cart[] = [
                 'product_id' => $item->product_id,
-                'quantity'   => $item->quantity,
-                'details'    => $item->details ?? [],
+                'quantity' => $item->quantity,
+                'details' => $item->details ?? [],
             ];
         }
 

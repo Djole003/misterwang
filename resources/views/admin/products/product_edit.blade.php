@@ -1,49 +1,70 @@
-@extends('admin.layouts.app')
-@include('partials.header')
+@extends('admin.layouts.admin')
+
+@section('title', 'Izmena proizvoda')
+@section('header-title', 'Izmena proizvoda')
 @section('content')
-<div class="product-edit-container">
-    <h1>Izmeni proizvod</h1>
+<div class="mwa-panel" style="max-width: 760px;">
+    <h2 class="mwa-panel__title mb-3">Izmeni proizvod (zajednički katalog)</h2>
 
     <form action="{{ route('admin.products.update', $product->id) }}" method="POST" enctype="multipart/form-data">
         @csrf
         @method('PUT')
 
-        <label for="name" class="product-edit-label">Naziv proizvoda</label>
-        <input type="text" name="name" id="name" class="product-edit-input @error('name') is-invalid @enderror" value="{{ old('name', $product->name) }}" required maxlength="255">
+        <label for="name" class="form-label fw-semibold d-block">Naziv proizvoda</label>
+        <input type="text" name="name" id="name" class="form-control @error('name') is-invalid @enderror" value="{{ old('name', $product->name) }}" required maxlength="255">
         @error('name')
-            <div class="product-edit-invalid-feedback">{{ $message }}</div>
+            <div class="invalid-feedback d-block">{{ $message }}</div>
         @enderror
 
-        <label for="description" class="product-edit-label mt-3">Opis</label>
-        <textarea name="description" id="description" class="product-edit-textarea @error('description') is-invalid @enderror" rows="4">{{ old('description', $product->description) }}</textarea>
+        <label for="description" class="form-label fw-semibold d-block mt-3">Opis</label>
+        <textarea name="description" id="description" class="form-control @error('description') is-invalid @enderror" rows="4">{{ old('description', $product->description) }}</textarea>
         @error('description')
-            <div class="product-edit-invalid-feedback">{{ $message }}</div>
+            <div class="invalid-feedback d-block">{{ $message }}</div>
         @enderror
 
-        <label for="price" class="product-edit-label mt-3">Cena (RSD)</label>
-        <input type="number" name="price" id="price" class="product-edit-input @error('price') is-invalid @enderror" value="{{ old('price', $product->price) }}" min="0" step="0.01" required>
-        @error('price')
-            <div class="product-edit-invalid-feedback">{{ $message }}</div>
+        <label for="price_delivery" class="form-label fw-semibold d-block mt-3">Cena za dostavu (RSD, bez popusta)</label>
+        <input type="number" name="price_delivery" id="price_delivery" class="form-control @error('price_delivery') is-invalid @enderror" value="{{ old('price_delivery', $product->price_delivery) }}" min="0" step="0.01" required>
+        @error('price_delivery')
+            <div class="invalid-feedback d-block">{{ $message }}</div>
         @enderror
 
-        <label for="category" class="product-edit-label mt-3">Kategorija</label>
-        <input type="text" name="category" id="category" class="product-edit-input @error('category') is-invalid @enderror" value="{{ old('category', $product->category) }}" maxlength="100" required>
-        @error('category')
-            <div class="product-edit-invalid-feedback">{{ $message }}</div>
+        <label for="price_takeaway" class="form-label fw-semibold d-block mt-3">Cena za preuzimanje (RSD, bez popusta)</label>
+        <input type="number" name="price_takeaway" id="price_takeaway" class="form-control @error('price_takeaway') is-invalid @enderror" value="{{ old('price_takeaway', $product->price_takeaway) }}" min="0" step="0.01" required>
+        @error('price_takeaway')
+            <div class="invalid-feedback d-block">{{ $message }}</div>
         @enderror
 
-        <label for="image" class="product-edit-label mt-3">Promeni sliku proizvoda (opciono)</label>
+        <label for="category_id" class="form-label fw-semibold d-block mt-3">Kategorija</label>
+        <select name="category_id" id="category_id" class="form-control @error('category_id') is-invalid @enderror" required>
+            @foreach($categories as $category)
+                <option value="{{ $category->id }}" @selected(old('category_id', $product->category_id) == $category->id)>{{ $category->name }}</option>
+            @endforeach
+        </select>
+        @error('category_id')
+            <div class="invalid-feedback d-block">{{ $message }}</div>
+        @enderror
+
+        <div class="form-label fw-semibold d-block mt-3">Opcije u modalu</div>
+        @foreach(['has_size' => 'Veličina (mala/velika)', 'has_sos' => 'Izbor sosa', 'has_meat' => 'Izbor mesa', 'has_rice_option' => 'Mešanje pirinča'] as $field => $label)
+            <div class="form-check">
+                <input type="hidden" name="{{ $field }}" value="0">
+                <input class="form-check-input" type="checkbox" name="{{ $field }}" id="{{ $field }}" value="1" @checked(old($field, $product->{$field}))>
+                <label class="form-check-label" for="{{ $field }}">{{ $label }}</label>
+            </div>
+        @endforeach
+
+        <label for="image" class="form-label fw-semibold d-block mt-3">Promeni sliku proizvoda (opciono)</label>
         @if($product->image_path)
-            <img src="{{ asset('storage/' . $product->image_path) }}" alt="{{ $product->name }}" class="product-edit-image">
+            <img src="{{ $product->image_url }}" alt="{{ $product->name }}" class="d-block rounded mb-2" style="max-width:180px;max-height:140px;object-fit:cover;">
         @endif
-        <input type="file" name="image" id="image" class="product-edit-file @error('image') is-invalid @enderror" accept="image/*">
+        <input type="file" name="image" id="image" class="form-control @error('image') is-invalid @enderror" accept="image/*">
         @error('image')
-            <div class="product-edit-invalid-feedback">{{ $message }}</div>
+            <div class="invalid-feedback d-block">{{ $message }}</div>
         @enderror
 
         <div class="mt-4">
-            <button type="submit" class="product-edit-btn-submit">Sačuvaj izmene</button>
-            <a href="{{ route('admin.products.index') }}" class="product-edit-btn-back">Nazad</a>
+            <button type="submit" class="btn btn-primary">Sačuvaj izmene</button>
+            <a href="{{ route('admin.products.index') }}" class="btn btn-outline-secondary">Nazad</a>
         </div>
     </form>
 </div>

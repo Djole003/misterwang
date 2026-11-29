@@ -14,13 +14,46 @@ class Restaurant extends Model
         'slug',
         'image_path',
         'is_active',
+        'charges_delivery',
     ];
+
+    /**
+     * Nov lokal ne naplaćuje dostavu dok admin to ne uključi.
+     *
+     * @var array<string, mixed>
+     */
+    protected $attributes = [
+        'charges_delivery' => false,
+    ];
+
+    protected function casts(): array
+    {
+        return [
+            // Da li lokal naplaćuje cenu dostave iz zone (ranije config/ordering.php)
+            'charges_delivery' => 'boolean',
+        ];
+    }
 
     /*
     |--------------------------------------------------------------------------
     | RELATIONS
     |--------------------------------------------------------------------------
     */
+
+    public function contact()
+    {
+        return $this->hasOne(RestaurantContact::class);
+    }
+
+    public function openingHours()
+    {
+        return $this->hasMany(RadnoVreme::class);
+    }
+
+    public function deliveryZones()
+    {
+        return $this->hasMany(DeliveryZone::class);
+    }
 
     public function products()
     {
@@ -38,7 +71,7 @@ class Restaurant extends Model
     public function isOpen()
     {
         // ADMIN ima glavnu kontrolu
-        if (!$this->is_active) {
+        if (! $this->is_active) {
             return false;
         }
 

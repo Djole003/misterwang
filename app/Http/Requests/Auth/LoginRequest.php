@@ -49,6 +49,15 @@ class LoginRequest extends FormRequest
             ]);
         }
 
+        // Deaktiviran nalog (admin → Korisnici) ne može da se prijavi
+        if (! Auth::user()->active) {
+            Auth::guard('web')->logout();
+
+            throw ValidationException::withMessages([
+                'email' => 'Ovaj nalog je deaktiviran. Obratite se administratoru.',
+            ]);
+        }
+
         RateLimiter::clear($this->throttleKey());
     }
 

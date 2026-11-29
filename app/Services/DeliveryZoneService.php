@@ -6,11 +6,14 @@ use App\Models\DeliveryZone;
 
 class DeliveryZoneService
 {
-    public function getZoneForCoordinates($lat, $lng)
+    /**
+     * Zona dostave lokala za koordinate (lokal iz sesije ako nije prosleđen).
+     */
+    public function getZoneForCoordinates($lat, $lng, ?int $restaurantId = null)
     {
-        $restaurantId = session('restaurant_id');
+        $restaurantId ??= session('restaurant_id');
 
-        if (!$restaurantId) {
+        if (! $restaurantId) {
             return null;
         }
 
@@ -18,14 +21,14 @@ class DeliveryZoneService
 
         foreach ($zones as $zone) {
 
-            if (!$zone->polygon) {
+            if (! $zone->polygon) {
                 continue;
             }
 
             if ($this->pointInPolygon([$lat, $lng], $zone->polygon)) {
                 return [
-                    'name'    => $zone->name,
-                    'price'   => $zone->price,
+                    'name' => $zone->name,
+                    'price' => $zone->price,
                     'minimum' => $zone->minimum_amount,
                 ];
             }
@@ -53,7 +56,7 @@ class DeliveryZoneService
                 ($x < ($xj - $xi) * ($y - $yi) / ($yj - $yi) + $xi);
 
             if ($intersect) {
-                $inside = !$inside;
+                $inside = ! $inside;
             }
         }
 

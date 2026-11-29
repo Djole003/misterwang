@@ -1,0 +1,476 @@
+/* =========================================================
+   Mister Wang – admin panel (layout, sidebar, header, dashboard)
+   Iste boje kao korisnički deo (/pocetna), ali sopstveni raspored.
+   ========================================================= */
+
+:root {
+    --mwa-red: #c62828;
+    --mwa-red-dark: #9f1d1d;
+    --mwa-gold: #f2b134;
+    --mwa-ink: #1c1c1e;
+    --mwa-ink-soft: #4a4a4f;
+    --mwa-muted: #77777c;
+    --mwa-bg: #f5f3ef;
+    --mwa-surface: #ffffff;
+    --mwa-line: #e9e4dc;
+    --mwa-radius: 14px;
+    --mwa-shadow: 0 4px 16px rgba(28, 28, 30, 0.06);
+    --mwa-sidebar-w: 248px;
+    --mwa-header-h: 64px;
+}
+
+body.mwa-body {
+    background: var(--mwa-bg);
+    color: var(--mwa-ink);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    font-size: 14.5px;
+    -webkit-font-smoothing: antialiased;
+}
+
+.mwa-shell { display: flex; min-height: 100vh; }
+
+/* ---------- Sidebar ---------- */
+.mwa-sidebar {
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    width: var(--mwa-sidebar-w);
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    background: var(--mwa-ink);
+    color: #fff;
+    overflow-y: auto;
+    z-index: 1045;
+}
+
+.mwa-sidebar__brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 18px 18px 14px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+.mwa-sidebar__brand img { width: 38px; height: 38px; border-radius: 10px; object-fit: cover; }
+.mwa-sidebar__brand strong { display: block; font-size: 1rem; line-height: 1.2; }
+.mwa-sidebar__brand small { color: rgba(255, 255, 255, 0.55); font-size: 0.75rem; }
+.mwa-sidebar__close {
+    display: none;
+    margin-left: auto;
+    border: 0;
+    background: rgba(255, 255, 255, 0.1);
+    color: #fff;
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+}
+
+.mwa-nav { padding: 10px 12px; flex: 1; }
+.mwa-nav__group {
+    margin: 14px 10px 6px;
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: rgba(255, 255, 255, 0.45);
+}
+.mwa-nav__link {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 12px;
+    margin-bottom: 2px;
+    border-radius: 10px;
+    color: rgba(255, 255, 255, 0.78);
+    text-decoration: none;
+    font-weight: 600;
+    transition: background 0.15s, color 0.15s;
+}
+.mwa-nav__link i { font-size: 1.1rem; width: 20px; text-align: center; }
+.mwa-nav__link:hover { background: rgba(255, 255, 255, 0.08); color: #fff; }
+.mwa-nav__link.is-active { background: var(--mwa-red); color: #fff; }
+.mwa-nav__badge {
+    margin-left: auto;
+    min-width: 22px;
+    height: 22px;
+    padding: 0 7px;
+    border-radius: 11px;
+    background: var(--mwa-gold);
+    color: var(--mwa-ink);
+    font-size: 0.75rem;
+    font-weight: 800;
+    line-height: 22px;
+    text-align: center;
+}
+.mwa-sidebar__foot { padding: 10px 12px 16px; border-top: 1px solid rgba(255, 255, 255, 0.08); }
+
+.mwa-overlay { display: none; }
+
+/* ---------- Glavni deo ---------- */
+.mwa-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+
+.mwa-header {
+    position: sticky;
+    top: 0;
+    z-index: 1030;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: var(--mwa-header-h);
+    padding: 10px 24px;
+    background: rgba(255, 255, 255, 0.95);
+    backdrop-filter: blur(6px);
+    border-bottom: 1px solid var(--mwa-line);
+}
+.mwa-header__menu {
+    display: none;
+    border: 0;
+    background: #f1ece4;
+    width: 40px;
+    height: 40px;
+    border-radius: 10px;
+    font-size: 1.3rem;
+    color: var(--mwa-ink);
+}
+.mwa-header__title { font-size: 1.2rem; font-weight: 800; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mwa-header__right { margin-left: auto; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
+
+.mwa-restaurant-switch { display: flex; align-items: center; gap: 6px; color: var(--mwa-muted); }
+.mwa-restaurant-switch .form-select { min-width: 150px; border-radius: 10px; border-color: var(--mwa-line); }
+
+.mwa-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    border-radius: 999px;
+    background: #f1ece4;
+    font-weight: 600;
+    font-size: 0.85rem;
+}
+
+.mwa-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    border-radius: 999px;
+    font-weight: 700;
+    font-size: 0.8rem;
+}
+.mwa-status__dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+.mwa-status.is-open { background: #e3f4ea; color: #1e7d4f; }
+.mwa-status.is-closed { background: #fdecec; color: #b42323; }
+
+.mwa-user {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    border: 0;
+    background: transparent;
+    padding: 4px 6px;
+    border-radius: 10px;
+    color: var(--mwa-ink);
+}
+.mwa-user:hover { background: #f1ece4; }
+.mwa-user__avatar {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    background: var(--mwa-gold);
+    color: var(--mwa-ink);
+    font-weight: 800;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+.mwa-user__name { font-weight: 600; max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.mwa-content { padding: 24px; flex: 1; }
+
+.mwa-alert {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 16px;
+    border-radius: 12px;
+    margin-bottom: 18px;
+    font-weight: 600;
+}
+.mwa-alert--success { background: #e3f4ea; color: #155e3b; }
+.mwa-alert--error { background: #fdecec; color: #8f1c1c; }
+
+/* Postojeće stranice (Bootstrap kartice/tabele) dobijaju isti izgled */
+.mwa-content .card { border: 0; border-radius: var(--mwa-radius); box-shadow: var(--mwa-shadow); }
+.mwa-content .table { --bs-table-bg: transparent; }
+.mwa-content .btn-primary { background: var(--mwa-red); border-color: var(--mwa-red); }
+.mwa-content .btn-primary:hover { background: var(--mwa-red-dark); border-color: var(--mwa-red-dark); }
+
+/* ---------- Responsive ---------- */
+@media (max-width: 991.98px) {
+    .mwa-sidebar {
+        position: fixed;
+        left: 0;
+        top: 0;
+        transform: translateX(-100%);
+        transition: transform 0.25s ease;
+        box-shadow: 4px 0 20px rgba(0, 0, 0, 0.25);
+    }
+    .mwa-sidebar-open .mwa-sidebar { transform: none; }
+    .mwa-sidebar__close { display: inline-flex; align-items: center; justify-content: center; }
+    .mwa-sidebar-open .mwa-overlay {
+        display: block;
+        position: fixed;
+        inset: 0;
+        background: rgba(0, 0, 0, 0.45);
+        z-index: 1040;
+    }
+    .mwa-header__menu { display: inline-flex; align-items: center; justify-content: center; }
+    .mwa-header { padding: 10px 14px; flex-wrap: wrap; }
+    .mwa-content { padding: 16px 14px; }
+    .mwa-user__name { display: none; }
+}
+
+@media (max-width: 575.98px) {
+    .mwa-header__right { width: 100%; justify-content: space-between; }
+    .mwa-restaurant-switch .form-select { min-width: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .mwa-sidebar { transition: none; }
+}
+
+/* =========================================================
+   Dashboard
+   ========================================================= */
+.mwa-panel {
+    background: var(--mwa-surface);
+    border-radius: var(--mwa-radius);
+    box-shadow: var(--mwa-shadow);
+    padding: 18px 20px;
+}
+.mwa-panel__head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+.mwa-panel__title { font-size: 1.02rem; font-weight: 800; margin: 0; display: flex; align-items: center; gap: 8px; }
+.mwa-panel__link { color: var(--mwa-red); font-weight: 600; text-decoration: none; font-size: 0.88rem; white-space: nowrap; }
+.mwa-panel__link:hover { text-decoration: underline; }
+
+.mwa-grid { display: grid; gap: 16px; }
+.mwa-grid--stats { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-bottom: 16px; }
+.mwa-grid--main { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); margin-bottom: 16px; }
+@media (max-width: 1199.98px) {
+    .mwa-grid--stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .mwa-grid--main { grid-template-columns: 1fr; }
+}
+@media (max-width: 479.98px) {
+    .mwa-grid--stats { grid-template-columns: 1fr; }
+}
+
+.mwa-stat { display: flex; gap: 14px; align-items: center; }
+.mwa-stat__icon {
+    flex: none;
+    width: 46px;
+    height: 46px;
+    border-radius: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.3rem;
+    background: #fbe9e9;
+    color: var(--mwa-red);
+}
+.mwa-stat__icon--gold { background: #fdf3dc; color: #a06d00; }
+.mwa-stat__icon--green { background: #e3f4ea; color: #1e7d4f; }
+.mwa-stat__icon--blue { background: #e7f0ff; color: #1d4ed8; }
+.mwa-stat__label { color: var(--mwa-muted); font-size: 0.82rem; font-weight: 600; }
+.mwa-stat__value { font-size: 1.5rem; font-weight: 800; line-height: 1.15; }
+.mwa-stat__hint { color: var(--mwa-muted); font-size: 0.75rem; }
+
+/* Porudžbine na čekanju – najvažniji element */
+.mwa-pending { border: 2px solid var(--mwa-gold); margin-bottom: 16px; }
+.mwa-pending.is-empty { border-color: transparent; }
+.mwa-pending__list { list-style: none; padding: 0; margin: 0; }
+.mwa-pending__item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--mwa-line);
+}
+.mwa-pending__item:last-child { border-bottom: 0; }
+.mwa-pending__id { font-weight: 800; min-width: 54px; }
+.mwa-pending__info { flex: 1; min-width: 0; }
+.mwa-pending__info small { color: var(--mwa-muted); display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mwa-pending__age { color: #8a5a00; font-weight: 700; font-size: 0.85rem; white-space: nowrap; }
+.mwa-pending__total { font-weight: 800; white-space: nowrap; }
+
+.mwa-empty { color: var(--mwa-muted); text-align: center; padding: 18px 0; margin: 0; }
+
+/* Grafikon prometa (čist CSS) */
+.mwa-chart {
+    display: grid;
+    grid-template-columns: repeat(14, minmax(0, 1fr));
+    align-items: end;
+    gap: 6px;
+    height: 200px;
+    padding-top: 10px;
+}
+.mwa-chart__col { display: flex; flex-direction: column; align-items: center; height: 100%; justify-content: flex-end; min-width: 0; }
+.mwa-chart__bar {
+    width: 100%;
+    max-width: 34px;
+    min-height: 3px;
+    border-radius: 6px 6px 2px 2px;
+    background: linear-gradient(180deg, var(--mwa-red), #e0514f);
+    transition: opacity 0.15s;
+}
+.mwa-chart__bar.is-empty { background: #ece6dc; }
+.mwa-chart__col:hover .mwa-chart__bar { opacity: 0.8; }
+.mwa-chart__label { margin-top: 6px; font-size: 0.68rem; color: var(--mwa-muted); white-space: nowrap; }
+@media (max-width: 575.98px) {
+    .mwa-chart { gap: 3px; height: 160px; }
+    .mwa-chart__col:nth-child(odd) .mwa-chart__label { visibility: hidden; }
+}
+
+.mwa-list { list-style: none; padding: 0; margin: 0; }
+.mwa-list li { display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--mwa-line); }
+.mwa-list li:last-child { border-bottom: 0; }
+.mwa-rank {
+    display: inline-flex;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: #f1ece4;
+    font-size: 0.78rem;
+    font-weight: 800;
+    align-items: center;
+    justify-content: center;
+    margin-right: 8px;
+}
+
+.mwa-table { width: 100%; margin: 0; }
+.mwa-table th {
+    font-size: 0.75rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--mwa-muted);
+    font-weight: 700;
+    border-bottom: 1px solid var(--mwa-line);
+    padding: 8px 10px;
+}
+.mwa-table td { padding: 10px; border-bottom: 1px solid var(--mwa-line); vertical-align: middle; }
+.mwa-table tr:last-child td { border-bottom: 0; }
+
+.mwa-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 0.75rem;
+    font-weight: 700;
+    white-space: nowrap;
+}
+.mwa-badge.is-waiting { background: #fff4dc; color: #8a5a00; }
+.mwa-badge.is-preparing { background: #fff0e6; color: #b45309; }
+.mwa-badge.is-delivering { background: #ede9fe; color: #6d28d9; }
+.mwa-badge.is-done { background: #e3f4ea; color: #1e7d4f; }
+.mwa-badge.is-rejected { background: #fdecec; color: #b42323; }
+.mwa-badge.is-cancelled { background: #efefef; color: #555; }
+
+.mwa-toggle-card { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
+.mwa-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    border: 0;
+    border-radius: 999px;
+    padding: 9px 18px;
+    font-weight: 700;
+    text-decoration: none;
+}
+.mwa-btn--danger { background: var(--mwa-red); color: #fff; }
+.mwa-btn--danger:hover { background: var(--mwa-red-dark); color: #fff; }
+.mwa-btn--success { background: #1e7d4f; color: #fff; }
+.mwa-btn--success:hover { background: #166340; color: #fff; }
+.mwa-btn--ghost { background: #f1ece4; color: var(--mwa-ink); }
+
+/* =========================================================
+   Sve porudžbine: pretraga i filteri
+   ========================================================= */
+.mwa-filters { margin-bottom: 16px; }
+.mwa-filters__search { position: relative; margin-bottom: 12px; }
+.mwa-filters__search i { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: var(--mwa-muted); }
+.mwa-filters__search .form-control { padding: 11px 14px 11px 40px; border-radius: 12px; border-color: var(--mwa-line); }
+.mwa-filters__row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.mwa-filters__row .form-select, .mwa-filters__row .form-control { width: auto; min-width: 150px; border-radius: 10px; border-color: var(--mwa-line); }
+.mwa-filters__dates { display: flex; align-items: center; gap: 6px; }
+.mwa-filters__actions { display: flex; gap: 8px; margin-left: auto; }
+@media (max-width: 767.98px) {
+    .mwa-filters__row .form-select, .mwa-filters__dates { width: 100%; }
+    .mwa-filters__dates .form-control { flex: 1; min-width: 0; }
+    .mwa-filters__actions { width: 100%; margin-left: 0; }
+    .mwa-filters__actions .btn { flex: 1; }
+}
+
+.mwa-grid--summary { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 16px; }
+@media (max-width: 479.98px) {
+    .mwa-grid--summary { grid-template-columns: 1fr; }
+}
+
+.mwa-orders-table td { font-size: 0.92rem; }
+.mwa-content .pagination { margin: 0; flex-wrap: wrap; }
+.mwa-content .page-link { color: var(--mwa-ink); }
+.mwa-content .page-item.active .page-link { background: var(--mwa-red); border-color: var(--mwa-red); color: #fff; }
+
+/* =========================================================
+   Proizvodi: katalog + lokalne cene
+   ========================================================= */
+.mwa-product-cell { display: flex; align-items: center; gap: 12px; min-width: 220px; }
+.mwa-product-cell img, .mwa-product-cell__placeholder {
+    width: 48px;
+    height: 48px;
+    border-radius: 10px;
+    object-fit: cover;
+    flex: none;
+    background: #f1ece4;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--mwa-muted);
+}
+.mwa-local-price { display: flex; gap: 6px; align-items: center; }
+.mwa-local-price .form-control { width: 92px; border-radius: 8px; }
+.mwa-products-table td { vertical-align: middle; }
+
+/* Kategorije */
+.mwa-sort-input { width: 90px; border-radius: 8px; }
+
+/* =========================================================
+   Podešavanja lokala
+   ========================================================= */
+.mwa-tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+.mwa-tabs a {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 14px;
+    border-radius: 999px;
+    background: var(--mwa-surface);
+    box-shadow: var(--mwa-shadow);
+    color: var(--mwa-ink);
+    text-decoration: none;
+    font-weight: 600;
+    font-size: 0.88rem;
+}
+.mwa-tabs a:hover { background: #f1ece4; }
+.mwa-hours-table input[type="time"] { max-width: 140px; border-radius: 8px; }
+section[id] { scroll-margin-top: calc(var(--mwa-header-h) + 16px); }
+
+/* =========================================================
+   Izveštaji i nalog
+   ========================================================= */
+.mwa-chart--dense { gap: 1px; }
+.mwa-chart--dense .mwa-chart__label { visibility: hidden; }
+.mwa-report-days { max-height: 360px; overflow-y: auto; }
+.mwa-account { max-width: 640px; }
+[data-report-dates][hidden] { display: none !important; }

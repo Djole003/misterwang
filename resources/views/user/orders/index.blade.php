@@ -1,302 +1,91 @@
-@extends('layouts.app')
-@include('partials.header')
+@extends('layouts.site')
 
 @section('content')
-<div class="container my-5 user-orders">
+@php
+    /** Cena u formatu "1.290 RSD" */
+    $rsd = fn ($value) => number_format((float) $value, 0, ',', '.').' RSD';
 
-    <h2 class="orders-title">Moje narudžbine</h2>
+    /*
+     * Statusi iz baze → naziv i stil oznake (isti nazivi kao u admin istoriji).
+     * Baza trenutno koristi: primljena, u_pripremi, dostavlja_se, zavrsena, rejected, Otkazana.
+     * "prihvacena" i "spremna" su tu za buduće statuse – danas ih aplikacija ne upisuje.
+     */
+    $statusMap = [
+        'primljena' => ['Na čekanju', 'is-waiting', 'bi-hourglass-split'],
+        'prihvacena' => ['Prihvaćena', 'is-accepted', 'bi-check2-circle'],
+        'u_pripremi' => ['U pripremi', 'is-preparing', 'bi-fire'],
+        'spremna' => ['Spremna', 'is-ready', 'bi-bag-check'],
+        'dostavlja_se' => ['Na dostavi', 'is-delivering', 'bi-scooter'],
+        'zavrsena' => ['Završena', 'is-done', 'bi-check-circle-fill'],
+        'rejected' => ['Odbijena', 'is-rejected', 'bi-x-circle'],
+        'otkazana' => ['Otkazana', 'is-cancelled', 'bi-slash-circle'],
+    ];
 
-    @php
-        $activeOrders = $orders->whereIn('status', ['primljena', 'u_pripremi', 'dostavlja_se']);
-        $historyOrders = $orders->whereNotIn('status', ['primljena', 'u_pripremi', 'dostavlja_se']);
+    $statusFor = fn ($status) => $statusMap[mb_strtolower((string) $status)] ?? [ucfirst((string) $status), 'is-waiting', 'bi-circle'];
 
-        $totalOrders = $orders->count();
-        $totalSpent = $orders->sum('total_price');
-
-        $statusLabels = [
-            'primljena' => 'Primljena',
-            'u_pripremi' => 'U pripremi',
-            'dostavlja_se' => 'Dostavlja se',
-            'zavrsena' => 'Završena',
-            'rejected' => 'Odbijena',
-        ];
-    @endphp
+    $cutleryLabels = ['stapici' => 'Štapići', 'plasticni' => 'Plastični pribor'];
+@endphp
 
 
-    {{-- ================= AKTIVNE NARUDŽBINE ================= --}}
-    <div class="active-orders-section mb-4">
+<div class="mw-orders-page">
+<div class="container mw-orders">
 
-        <div class="section-header">
-            Trenutne narudžbine
-        </div>
-
-        @if($activeOrders->isEmpty())
-            <div class="alert alert-info text-center">
-                Trenutno nemate aktivnih narudžbina.
-            </div>
-        @else
-            @foreach($activeOrders as $order)
-                <div class="order-card active">
-
-                    <div class="order-header">
-                        <span class="order-id">#{{ $order->id }}</span>
-
-                        <div class="d-flex gap-2 align-items-center">
-                            <span class="order-type {{ $order->order_type }}">
-                                {{ $order->order_type === 'delivery' ? '🚚 Dostava' : '🏪 Preuzimanje' }}
-                            </span>
-
-                            <span class="order-status status-{{ $order->status }}">
-                                {{ $statusLabels[$order->status] ?? ucfirst($order->status) }}
-                            </span>
-                        </div>
-                    </div>
-
-                    <div class="order-meta">
-                        <span><strong>Datum:</strong> {{ $order->created_at->format('d.m.Y H:i') }}</span>
-                        <span><strong>Ukupno:</strong> {{ number_format($order->total_price, 2) }} RSD</span>
-                    </div>
-
-                </div>
-            @endforeach
-        @endif
+    <div class="mw-orders__head">
+        <h1 class="mw-orders__title">Moje narudžbine</h1>
+        <a href="{{ route('index') }}" class="btn mw-btn-primary"><i class="bi bi-plus-lg me-1"></i> Nova porudžbina</a>
     </div>
 
+    @include('user.partials.account-tabs')
 
-    {{-- ================= STATISTIKA ================= --}}
-    <div class="stats-section mb-5">
-
-        <div class="section-header dark">
-            📊 Statistika naloga
+    @if($orders->isEmpty())
+        {{-- ================= PRAZNO STANJE ================= --}}
+        <div class="mw-panel mw-orders__empty">
+            <div class="mw-drawer__empty-icon"><i class="bi bi-receipt"></i></div>
+            <h2>Još nemate narudžbina</h2>
+            <p>Kada poručite, ovde ćete videti status i istoriju svojih porudžbina.</p>
+            <a href="{{ route('index') }}" class="btn mw-btn-primary">Pogledaj jelovnik</a>
         </div>
-
-        <div class="row g-3">
-
-            <div class="col-12 col-md-6">
-                <div class="stats-card">
-                    <h5>Ukupno porudžbina</h5>
-                    <div class="stats-value">
-                        {{ $totalOrders }}
-                    </div>
+    @else
+        {{-- ================= STATISTIKA ================= --}}
+        <div class="mw-orders__stats">
+            <div class="mw-stat">
+                <span class="mw-stat__icon"><i class="bi bi-receipt"></i></span>
+                <div>
+                    <div class="mw-stat__label">Ukupno porudžbina</div>
+                    <div class="mw-stat__value">{{ $stats['total_orders'] }}</div>
                 </div>
             </div>
-
-            <div class="col-12 col-md-6">
-                <div class="stats-card">
-                    <h5>Ukupno potrošeno</h5>
-                    <div class="stats-value">
-                        {{ number_format($totalSpent, 2) }} RSD
-                    </div>
+            <div class="mw-stat">
+                <span class="mw-stat__icon mw-stat__icon--gold"><i class="bi bi-wallet2"></i></span>
+                <div>
+                    <div class="mw-stat__label">Ukupno potrošeno</div>
+                    <div class="mw-stat__value">{{ $rsd($stats['total_spent']) }}</div>
+                    <div class="mw-stat__hint">samo prihvaćene porudžbine (bez čekanja, odbijenih i otkazanih)</div>
                 </div>
             </div>
-
-        </div>
-    </div>
-
-
-    {{-- ================= ISTORIJA NARUDŽBINA ================= --}}
-    <div class="history-orders-section">
-
-        <div class="section-header dark">
-            🕑 Istorija porudžbina
         </div>
 
-        @if($historyOrders->isEmpty())
-            <p class="orders-empty">Još uvek nemate prethodnih porudžbina.</p>
-        @else
-            @foreach($historyOrders as $order)
-
-                <div class="order-card">
-
-                    <div class="order-header">
-                        <span class="order-id">#{{ $order->id }}</span>
-
-                        <div class="d-flex gap-2 align-items-center">
-                            <span class="order-type {{ $order->order_type }}">
-                                {{ $order->order_type === 'delivery' ? '🚚 Dostava' : '🏪 Preuzimanje' }}
-                            </span>
-
-                            <span class="order-status status-{{ $order->status }}">
-                                {{ $statusLabels[$order->status] ?? ucfirst($order->status) }}
-                            </span>
-                        </div>
-                    </div>
-
-                    <div class="order-meta">
-                        <span><strong>Datum:</strong> {{ $order->created_at->format('d.m.Y H:i') }}</span>
-                        <span><strong>Ukupno:</strong> {{ number_format($order->total_price, 2) }} RSD</span>
-                    </div>
-
-
-                    {{-- ===== RAZLOG ODBIJANJA (GLAVNI DEO KOJI TI JE TREBAO) ===== --}}
-                    @if($order->status === 'rejected')
-
-                        <div class="alert alert-danger mt-3 mb-3">
-
-                            <strong>❌ Porudžbina je odbijena</strong>
-
-                            @if($order->rejection_reason)
-                                <div class="mt-2">
-                                    <strong>Razlog:</strong>
-                                    {{ $order->rejection_reason }}
-                                </div>
-                            @endif
-
-                            @if($order->custom_rejection_reason)
-                                <div class="mt-2">
-                                    <strong>Dodatno objašnjenje:</strong><br>
-                                    {{ $order->custom_rejection_reason }}
-                                </div>
-                            @endif
-
-                        </div>
-
-                    @endif
-                    {{-- ===== KRAJ RAZLOGA ODBIJANJA ===== --}}
-
-
-                    <div class="order-products">
-
-                        <div class="order-actions">
-                            <form method="POST" action="{{ route('orders.repeat', $order->id) }}">
-                                @csrf
-                                <button type="submit" class="btn btn-outline-primary btn-sm">
-                                    🔁 Ponovi porudžbinu
-                                </button>
-                            </form>
-                        </div>
-
-                        <p class="products-title">Proizvodi:</p>
-
-                        <ul class="products-list">
-                            @foreach($order->orderProducts as $item)
-                                <li class="product-item">
-                                    {{ $item->product->name ?? 'Nepoznat proizvod' }}
-                                    × {{ $item->quantity }}
-                                </li>
-                            @endforeach
-                        </ul>
-
-                    </div>
-
-                </div>
-
-            @endforeach
+        {{-- ================= AKTIVNE ================= --}}
+        @if($activeOrders->isNotEmpty())
+            <section class="mw-orders__section">
+                <h2 class="mw-orders__section-title"><span class="mw-live-dot"></span> Trenutne porudžbine</h2>
+                @foreach($activeOrders as $order)
+                    @include('user.orders.partials.order-card', ['order' => $order, 'isActive' => true])
+                @endforeach
+            </section>
         @endif
 
-    </div>
+        {{-- ================= ISTORIJA ================= --}}
+        <section class="mw-orders__section">
+            <h2 class="mw-orders__section-title">Istorija porudžbina</h2>
+            @forelse($historyOrders as $order)
+                @include('user.orders.partials.order-card', ['order' => $order, 'isActive' => false])
+            @empty
+                <p class="mw-orders__muted">Još uvek nemate prethodnih porudžbina.</p>
+            @endforelse
+        </section>
+    @endif
 
 </div>
-
-
-{{-- ================= STILOVI ================= --}}
-<style>
-
-.user-orders {
-    max-width: 900px;
-}
-
-.orders-title {
-    font-weight: 800;
-    margin-bottom: 25px;
-    text-align: center;
-    color: #333;
-}
-
-.section-header {
-    background: #e9ecef;
-    color: #333;
-    padding: 12px 16px;
-    border-radius: 10px;
-    font-weight: 700;
-    margin-bottom: 15px;
-    font-size: 1.1rem;
-}
-
-.section-header.dark {
-    background: #343a40;
-    color: white;
-}
-
-.order-card {
-    background: #ffffff;
-    border-radius: 14px;
-    padding: 18px 20px;
-    margin-bottom: 20px;
-    box-shadow: 0 8px 22px rgba(0,0,0,0.08);
-}
-
-.order-card.active {
-    border-left: 6px solid #17a2b8;
-}
-
-.order-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-bottom: 10px;
-}
-
-.order-id {
-    font-weight: 700;
-    font-size: 1.1rem;
-}
-
-.order-status {
-    padding: 4px 12px;
-    border-radius: 20px;
-    font-size: 0.8rem;
-    font-weight: 600;
-    text-transform: uppercase;
-}
-
-.status-rejected {
-    background: #f8d7da;
-    color: #721c24;
-}
-
-.order-type {
-    padding: 4px 10px;
-    border-radius: 16px;
-    font-size: 0.75rem;
-    font-weight: 600;
-}
-
-.order-meta {
-    display: flex;
-    justify-content: space-between;
-    font-size: 0.9rem;
-    color: #444;
-    margin-bottom: 15px;
-}
-
-.stats-card {
-    background: #ffffff;
-    border-radius: 12px;
-    padding: 20px;
-    text-align: center;
-}
-
-.stats-value {
-    font-size: 1.8rem;
-    font-weight: 800;
-}
-
-.products-list {
-    list-style: none;
-    padding: 0;
-}
-
-.product-item {
-    padding: 6px 0;
-    border-bottom: 1px dashed #ddd;
-}
-
-.order-actions {
-    text-align: right;
-    margin-bottom: 10px;
-}
-
-</style>
-
+</div>
 @endsection

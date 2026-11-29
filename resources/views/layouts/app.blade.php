@@ -108,7 +108,11 @@ document.addEventListener('DOMContentLoaded', function () {
 if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => {
         navigator.serviceWorker.register('/sw.js')
-            .then(reg => console.log('✅ Service Worker registrovan', reg))
+            .then(reg => {
+                console.log('✅ Service Worker registrovan', reg);
+                // Proveri da li postoji nova verzija sw.js (npr. posle deploy-a)
+                reg.update();
+            })
             .catch(err => console.error('❌ SW greška', err));
     });
 }

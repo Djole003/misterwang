@@ -176,6 +176,13 @@
     </a>
 </li>
 
+<li>
+    <a class="dropdown-item nav-click"
+       href="{{ route('user.profile') }}">
+        Moj profil
+    </a>
+</li>
+
 <li><hr class="dropdown-divider"></li>
 
 <li>

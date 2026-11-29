@@ -22,3 +22,8 @@ Artisan::command('inspire', function () {
 */
 
 Schedule::command('orders:finish')->everyMinute();
+
+// Prebačeno iz app/Console/Kernel.php, koji Laravel 12 ne učitava (zato se ranije nije izvršavalo)
+Schedule::command('orders:close-old')
+    ->everyFiveMinutes()
+    ->withoutOverlapping();

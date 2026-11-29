@@ -27,18 +27,8 @@
             @endif
 
             @php
-                $orderType = session('order_type', 'delivery');
-
-                if ($product->pivot && isset($product->pivot->price_delivery)) {
-                    $oldPrice = $orderType === 'takeaway'
-                        ? $product->pivot->price_takeaway
-                        : $product->pivot->price_delivery;
-                } else {
-                    $oldPrice = $orderType === 'takeaway'
-                        ? $product->price_takeaway
-                        : $product->price_delivery;
-                }
-
+                // Cene iz PriceService (lokalna cena lokala + popust)
+                $oldPrice = $product->base_price;
                 $newPrice = $product->price;
                 $isDiscounted = $oldPrice != $newPrice;
                 $isDrink = $product->category->slug === 'pice';
@@ -69,7 +59,7 @@
                             padding:3px 7px;
                             border-radius:4px;
                             z-index:2;">
-                            -15%
+                            -{{ $product->discount_percent }}%
                         </div>
                     @endif
 
@@ -109,11 +99,12 @@
                                 data-bs-target="#addToCartModal"
                                 onclick="event.stopPropagation();"
                                 data-id="{{ $product->id }}"
-                                data-price="{{ $oldPrice }}"
+                                data-price="{{ $newPrice }}"
                                 data-is-drink="{{ $isDrink ? 1 : 0 }}"
                                 data-has-size="{{ $product->has_size }}"
                                 data-has-sos="{{ $product->has_sos }}"
                                 data-has-meat="{{ $product->has_meat }}"
+                                data-has-spice="{{ (int) $product->has_spice_level }}"
                                 data-has-rice="{{ $product->has_rice_option }}"
                                 data-addons='@json($category->addOns)'
                                 style="font-size:0.75rem;">
@@ -218,7 +209,7 @@ document.addEventListener('DOMContentLoaded', function () {
         let base = parseFloat(basePriceInput.value) || 0;
 
         if (currentConfig.hasSize && sizeSelect.value === 'velika') {
-            base += 200;
+            base += parseFloat(form.dataset.largeSurcharge) || 0;
         }
 
         document.querySelectorAll('.addon-checkbox:checked').forEach(cb => {

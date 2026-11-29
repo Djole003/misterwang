@@ -7,7 +7,9 @@
       </div>
 
       <div class="modal-body">
-        <form id="addToCartForm" method="POST" action="{{ route('cart.add') }}">
+        {{-- data-large-surcharge: doplata za veliku porciju iz config/ordering.php (JS cena je samo procena, backend računa konačnu) --}}
+        <form id="addToCartForm" method="POST" action="{{ route('cart.add') }}"
+              data-large-surcharge="{{ config('ordering.large_portion_surcharge') }}">
           @csrf
 
           <input type="hidden" id="modalProductId" name="product_id">
@@ -20,7 +22,7 @@
             <select class="form-select" name="size" id="productSize">
               <option value="">Izaberi veličinu</option>
               <option value="mala">Mala</option>
-              <option value="velika">Velika (+200 RSD)</option>
+              <option value="velika">Velika (+{{ config('ordering.large_portion_surcharge') }} RSD)</option>
             </select>
           </div>
 
@@ -29,9 +31,9 @@
             <label class="form-label fw-bold">Sos</label>
             <select class="form-select" name="sos" id="sosSelect">
               <option value="">Izaberi sos</option>
-              <option value="Tomato">Tomato</option>
-              <option value="Soja">Soja</option>
-              <option value="Sečuan">Sečuan</option>
+              @foreach(config('ordering.sauces', []) as $sauce)
+                <option value="{{ $sauce }}">{{ $sauce }}</option>
+              @endforeach
             </select>
           </div>
 
@@ -40,8 +42,21 @@
             <label class="form-label fw-bold">Meso</label>
             <select class="form-select" name="meat" id="meatSelect">
               <option value="">Izaberi meso</option>
-              <option value="Piletina">Piletina</option>
-              <option value="Svinjetina">Svinjetina</option>
+              @foreach(config('ordering.meats', []) as $meat)
+                <option value="{{ $meat }}">{{ $meat }}</option>
+              @endforeach
+            </select>
+          </div>
+
+          {{-- LJUTINA (sečuan jela i sečuan sos – obavezno, server proverava) --}}
+          <div class="mb-3" id="spiceSection" style="display:none;"
+               data-spice-sauces='@json(config('ordering.spice_required_sauces', []))'>
+            <label class="form-label fw-bold" for="spiceSelect">Ljutina</label>
+            <select class="form-select" name="spice" id="spiceSelect">
+              <option value="">Izaberi ljutinu</option>
+              @foreach(config('ordering.spice_levels', []) as $spiceLevel)
+                <option value="{{ $spiceLevel }}">{{ $spiceLevel }}</option>
+              @endforeach
             </select>
           </div>
 
@@ -114,6 +129,31 @@ document.addEventListener('DOMContentLoaded', function () {
     const addonsContainer = document.getElementById('addonsContainer');
     const addonsSection = document.getElementById('addonsSection');
 
+    // Ljutina: prikazuje se za sečuan jelo ili kada je izabran sečuan sos
+    const spiceSection = document.getElementById('spiceSection');
+    const spiceSelect = document.getElementById('spiceSelect');
+    const sosSelectEl = document.getElementById('sosSelect');
+    const spiceSauces = JSON.parse(spiceSection.dataset.spiceSauces || '[]');
+    let productHasSpice = false;
+
+    const spiceRequired = () => productHasSpice || (sosSelectEl && spiceSauces.includes(sosSelectEl.value));
+    const syncSpice = () => {
+        const required = spiceRequired();
+        spiceSection.style.display = required ? 'block' : 'none';
+        spiceSelect.required = required;
+        if (!required) spiceSelect.value = '';
+    };
+
+    if (sosSelectEl) sosSelectEl.addEventListener('change', syncSpice);
+
+    form.addEventListener('submit', function (e) {
+        if (spiceRequired() && !spiceSelect.value) {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            alert('Izaberite ljutinu.');
+        }
+    });
+
     document.querySelectorAll('.order-btn').forEach(button => {
 
         button.addEventListener('click', function () {
@@ -126,6 +166,10 @@ document.addEventListener('DOMContentLoaded', function () {
 
             productIdInput.value = this.dataset.id;
             basePriceInput.value = price;
+
+            productHasSpice = this.dataset.hasSpice === "1";
+            spiceSelect.value = '';
+            syncSpice();
             isDrinkInput.value = isDrink ? 1 : 0;
 
             // reset dodataka
@@ -171,9 +215,9 @@ document.addEventListener('DOMContentLoaded', function () {
 
         let base = parseFloat(basePriceInput.value) || 0;
 
-        // ✅ velika porcija
+        // ✅ velika porcija (doplata iz config/ordering.php)
         if (sizeSelect.value === 'velika') {
-            base += 200;
+            base += parseFloat(form.dataset.largeSurcharge) || 0;
         }
 
         // ✅ dodaci

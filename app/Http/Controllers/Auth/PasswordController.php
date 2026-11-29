@@ -18,6 +18,12 @@ class PasswordController extends Controller
         $validated = $request->validateWithBag('updatePassword', [
             'current_password' => ['required', 'current_password'],
             'password' => ['required', Password::defaults(), 'confirmed'],
+        ], [
+            'current_password.required' => 'Unesite trenutnu lozinku.',
+            'current_password.current_password' => 'Trenutna lozinka nije ispravna.',
+            'password.required' => 'Unesite novu lozinku.',
+            'password.min' => 'Nova lozinka mora imati najmanje :min karaktera.',
+            'password.confirmed' => 'Potvrda nove lozinke se ne poklapa.',
         ]);
 
         $request->user()->update([

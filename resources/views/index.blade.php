@@ -221,11 +221,11 @@
                  ">
 
                 <h2 style="font-weight:800; margin-bottom:5px; font-size:1.6rem;">
-                    🔥 AKCIJA – 15% POPUSTA 🔥
+                    🔥 AKCIJA – {{ config('ordering.discount_percent') }}% POPUSTA 🔥
                 </h2>
 
                 <p style="margin-bottom:0; font-size:1rem;">
-                    Ostvarite <strong>15% popusta na ceo asortiman</strong> kineskih specijaliteta.  
+                    Ostvarite <strong>{{ config('ordering.discount_percent') }}% popusta na ceo asortiman</strong> kineskih specijaliteta.  
                     Akcija važi za sva jela iz jelovnika <strong>(osim pića)</strong>.
                 </p>
 

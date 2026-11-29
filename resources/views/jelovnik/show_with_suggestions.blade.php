@@ -4,16 +4,13 @@
 
 @section('content')
 @php
-$orderType = session('order_type', 'delivery');
-
-
-$originalPrice = $orderType === 'takeaway'
-    ? $jelo->price_takeaway
-    : $jelo->price_delivery;
+// Cene iz PriceService (lokalna cena lokala + popust)
+$originalPrice = $jelo->base_price;
 
 $discountedPrice = $jelo->price;
 
-$isPice = ($jelo->category->slug == 'pice');
+// Bez popusta (npr. piće) prikazuje se samo jedna cena
+$isPice = $jelo->discount_percent === 0;
 
 
 @endphp
@@ -56,6 +53,7 @@ $isPice = ($jelo->category->slug == 'pice');
                     data-has-size="{{ $jelo->has_size }}"
                     data-has-sos="{{ $jelo->has_sos }}"
                     data-has-meat="{{ $jelo->has_meat }}"
+                    data-has-spice="{{ (int) $jelo->has_spice_level }}"
                     data-has-rice="{{ $jelo->has_rice_option }}"
                     data-addons='@json($jelo->category->addOns ?? [])'>
 
@@ -142,6 +140,7 @@ $isPice = ($jelo->category->slug == 'pice');
                                     data-has-size="{{ $d->has_size }}"
                                     data-has-sos="{{ $d->has_sos }}"
                                     data-has-meat="{{ $d->has_meat }}"
+                                    data-has-spice="{{ (int) $d->has_spice_level }}"
                                     data-has-rice="{{ $d->has_rice_option }}"
                                     data-addons='@json($d->category->addOns ?? [])'>
 
@@ -239,7 +238,7 @@ document.addEventListener('DOMContentLoaded', function () {
         let base = parseFloat(basePriceInput.value) || 0;
 
         if (sizeSelect && sizeSelect.value === 'velika') {
-            base += 200;
+            base += parseFloat(document.getElementById('addToCartForm').dataset.largeSurcharge) || 0;
         }
 
         document.querySelectorAll('.addon-checkbox:checked').forEach(cb => {
