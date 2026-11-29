@@ -77,7 +77,40 @@ class FirebasePushTest extends TestCase
             && $request->hasHeader('Authorization', 'Bearer pristupni-token')
             && $request['message']['token'] === 'token-uredjaja-1234567890-aaaaaa'
             && $request['message']['notification']['body'] === 'Stigla je nova porudžbina #42'
-            && $request['message']['data']['url'] === '/admin/orders');
+            && $request['message']['data']['url'] === '/admin/orders'
+            && $request['message']['data']['order_id'] === '42'
+            // Isti tag kao kod prikaza u otvorenom panelu → bez duplih obaveštenja za istu porudžbinu
+            && $request['message']['webpush']['notification']['tag'] === 'order-42'
+            && str_ends_with($request['message']['webpush']['fcm_options']['link'], '/admin/orders'));
+    }
+
+    public function test_foreground_notifications_use_service_worker_and_click_opens_orders(): void
+    {
+        $adminPush = file_get_contents(public_path('js/admin-push.js'));
+        $messagingWorker = file_get_contents(public_path('firebase-messaging-sw.js'));
+
+        // Otvoren panel: prikaz preko service worker registracije (radi i na mobilnim browser-ima)
+        $this->assertStringContainsString('registration.showNotification(', $adminPush);
+        $this->assertStringNotContainsString('new Notification(', $adminPush);
+        $this->assertStringContainsString("tag: orderId ? 'order-' + orderId", $adminPush);
+        $this->assertStringContainsString("const SW_SCOPE = '/firebase-cloud-messaging-push-scope'", $adminPush);
+
+        // Pozadina: poruke sa "notification" poljem prikazuje Firebase SDK (bez duplog ručnog prikaza)
+        $this->assertStringContainsString('if (payload.notification) {', $messagingWorker);
+
+        // Klik otvara /admin/orders (ili prikaže već otvoren tab)
+        $this->assertStringContainsString("const ORDERS_URL = '/admin/orders'", $messagingWorker);
+        $this->assertStringContainsString('clients.openWindow(target.href)', $messagingWorker);
+        $this->assertStringContainsString('client.focus()', $messagingWorker);
+    }
+
+    public function test_main_service_worker_never_caches_firebase_worker_or_admin(): void
+    {
+        $siteWorker = file_get_contents(public_path('sw.js'));
+
+        $this->assertStringContainsString("url.pathname === '/firebase-messaging-sw.js'", $siteWorker);
+        $this->assertStringContainsString("url.pathname.startsWith('/admin')", $siteWorker);
+        $this->assertStringContainsString('url.origin !== self.location.origin', $siteWorker);
     }
 
     public function test_unregistered_device_token_is_removed_and_error_is_logged(): void

@@ -10,6 +10,11 @@ import { getMessaging, getToken, isSupported, onMessage } from 'https://www.gsta
 
 const button = document.getElementById('mwaPushButton');
 
+// Isti scope koristi i Firebase SDK; tu radi public/firebase-messaging-sw.js (prikaz i klik na obaveštenje)
+const SW_URL = '/firebase-messaging-sw.js';
+const SW_SCOPE = '/firebase-cloud-messaging-push-scope';
+const ORDERS_URL = '/admin/orders';
+
 const LABELS = {
     default: 'Uključi obaveštenja',
     granted: 'Obaveštenja uključena',
@@ -25,11 +30,56 @@ function setState(state, title = '') {
     button.disabled = state === 'denied' || state === 'working';
 }
 
-async function registerDevice(messaging) {
-    // Poseban scope da se ne meša sa glavnim service worker-om sajta (sw.js)
-    const registration = await navigator.serviceWorker.register('/firebase-messaging-sw.js', {
-        scope: '/firebase-cloud-messaging-push-scope',
+/** Registracija Firebase service worker-a (poseban scope – ne meša se sa glavnim sw.js sajta). */
+async function messagingRegistration() {
+    // getRegistration() može da vrati i glavni sw.js (scope "/") – koristi se samo Firebase registracija
+    const existing = await navigator.serviceWorker.getRegistration(SW_SCOPE);
+    const registration = existing && new URL(existing.scope).pathname.startsWith(SW_SCOPE)
+        ? existing
+        : await navigator.serviceWorker.register(SW_URL, { scope: SW_SCOPE });
+
+    // showNotification() i getToken() traže aktivan worker – sačekaj aktivaciju pri prvoj registraciji
+    if (!registration.active) {
+        const worker = registration.installing || registration.waiting;
+
+        if (worker) {
+            await new Promise(resolve => {
+                worker.addEventListener('statechange', () => {
+                    if (worker.state === 'activated') {
+                        resolve();
+                    }
+                });
+            });
+        }
+    }
+
+    return registration;
+}
+
+/**
+ * Obaveštenje dok je admin panel otvoren – preko service worker-a (radi i na mobilnim browser-ima,
+ * gde direktan konstruktor Notification nije dozvoljen). Isti "tag" kao u porukama sa servera: ista porudžbina
+ * nikad ne pravi dva obaveštenja. Klik obrađuje firebase-messaging-sw.js (otvara data.url).
+ */
+async function showForegroundNotification(payload) {
+    if (Notification.permission !== 'granted') {
+        return;
+    }
+
+    const orderId = payload.data?.order_id;
+    const registration = await messagingRegistration();
+
+    await registration.showNotification(payload.notification?.title || 'Nova porudžbina', {
+        body: payload.notification?.body || 'Stigla je nova porudžbina',
+        icon: '/icons/icon-192.png',
+        tag: orderId ? 'order-' + orderId : 'new-order',
+        renotify: true,
+        data: { url: payload.data?.url || ORDERS_URL },
     });
+}
+
+async function registerDevice(messaging) {
+    const registration = await messagingRegistration();
 
     const token = await getToken(messaging, {
         vapidKey: button.dataset.vapidKey,
@@ -69,15 +119,10 @@ async function init() {
     setState(Notification.permission === 'granted' ? 'granted' : Notification.permission === 'denied' ? 'denied' : 'default',
         Notification.permission === 'denied' ? 'Dozvolite obaveštenja za ovaj sajt u podešavanjima browser-a.' : '');
 
-    // Obaveštenje dok je admin panel otvoren (u pozadini ga prikazuje service worker)
+    // Dok je panel otvoren Firebase NE prikazuje obaveštenje sam (poruka stiže ovde), pa ga prikazujemo jednom.
+    // U pozadini ga prikazuje Firebase SDK u firebase-messaging-sw.js.
     onMessage(messaging, payload => {
-        const title = payload.notification?.title || 'Nova porudžbina';
-        const body = payload.notification?.body || 'Stigla je nova porudžbina';
-        try {
-            new Notification(title, { body, icon: '/icons/icon-192.png' });
-        } catch (e) {
-            // Neki mobilni browser-i ne dozvoljavaju new Notification() – stranica se svakako osvežava
-        }
+        showForegroundNotification(payload).catch(error => console.warn('[FCM] Prikaz obaveštenja nije uspeo:', error));
     });
 
     if (Notification.permission === 'granted') {

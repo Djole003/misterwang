@@ -114,6 +114,11 @@ class FirebasePushService
                             'url' => '/admin/orders',
                         ],
                         'webpush' => [
+                            // Isti tag kao kod prikaza u otvorenom panelu → jedna porudžbina = jedno obaveštenje
+                            'notification' => [
+                                'tag' => "order-{$orderId}",
+                                'icon' => '/icons/icon-192.png',
+                            ],
                             'fcm_options' => ['link' => url('/admin/orders')],
                         ],
                     ],
