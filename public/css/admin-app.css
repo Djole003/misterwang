@@ -474,3 +474,19 @@ section[id] { scroll-margin-top: calc(var(--mwa-header-h) + 16px); }
 .mwa-report-days { max-height: 360px; overflow-y: auto; }
 .mwa-account { max-width: 640px; }
 [data-report-dates][hidden] { display: none !important; }
+
+/* =========================================================
+   Push obaveštenja (dugme u header-u)
+   ========================================================= */
+.mwa-push-btn {
+    display: inline-flex; align-items: center; gap: 6px;
+    border: 1px solid var(--mwa-line); background: #fff; color: var(--mwa-ink);
+    border-radius: 999px; padding: 6px 12px; font-size: 0.85rem; font-weight: 600;
+}
+.mwa-push-btn:hover:not(:disabled) { background: #f1ece4; }
+.mwa-push-btn[data-state="granted"] { background: #e3f4ea; color: #1e7d4f; border-color: #bfe3cd; }
+.mwa-push-btn[data-state="denied"], .mwa-push-btn[data-state="error"] { background: #fdecec; color: #b42323; border-color: #f4c7c7; }
+.mwa-push-btn:disabled { opacity: 0.85; cursor: default; }
+@media (max-width: 575.98px) {
+    .mwa-push-btn span { display: none; }
+}

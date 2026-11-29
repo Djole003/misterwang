@@ -16,7 +16,11 @@ const messaging = firebase.messaging();
  * 🔔 PUSH dok admin NIJE na sajtu
  */
 messaging.onBackgroundMessage(function (payload) {
-    console.log('[FCM] Background message:', payload);
+    // Poruke sa "notification" poljem (server ih tako šalje) Firebase SDK prikazuje sam,
+    // sa linkom iz webpush.fcm_options.link – ručni prikaz bi napravio duplo obaveštenje.
+    if (payload.notification) {
+        return;
+    }
 
     const title = payload.notification?.title || 'Nova porudžbina';
     const options = {

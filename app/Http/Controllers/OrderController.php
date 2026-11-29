@@ -232,14 +232,19 @@ class OrderController extends Controller
             $lock->release();
         }
 
-        try {
-            FirebasePushService::sendNewOrderNotification($order->id);
-        } catch (\Throwable $e) {
-            \Log::error('FCM push failed', [
-                'order_id' => $order->id,
-                'error' => $e->getMessage(),
-            ]);
-        }
+        // Push adminima ide posle slanja odgovora kupcu – spor ili neuspešan FCM ne utiče na porudžbinu
+        $orderId = (int) $order->id;
+
+        defer(function () use ($orderId) {
+            try {
+                app(FirebasePushService::class)->sendNewOrderNotification($orderId);
+            } catch (\Throwable $e) {
+                \Log::error('FCM push failed', [
+                    'order_id' => $orderId,
+                    'error' => $e->getMessage(),
+                ]);
+            }
+        });
 
         session()->forget('cart');
         session([

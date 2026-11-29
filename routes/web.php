@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Admin\AccountController;
 use App\Http\Controllers\Admin\AdminCategoryController;
+use App\Http\Controllers\Admin\AdminFcmController;
 use App\Http\Controllers\Admin\AdminOrderController;
 use App\Http\Controllers\Admin\AdminProductController;
 use App\Http\Controllers\Admin\DashboardController as AdminDashboardController;
@@ -256,6 +257,11 @@ Route::middleware([EnsureRestaurantSelected::class])->group(function () {
         ->group(function () {
 
             Route::get('/dashboard', [AdminDashboardController::class, 'index'])->name('dashboard');
+
+            // Registracija uređaja za push obaveštenja o novim porudžbinama
+            Route::post('/fcm-token', [AdminFcmController::class, 'store'])
+                ->middleware('throttle:20,1')
+                ->name('fcm.token');
 
             Route::post('/restaurant/toggle', [RestaurantStatusController::class, 'toggle'])
                 ->name('restaurant.toggle');

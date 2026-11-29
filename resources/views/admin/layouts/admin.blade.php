@@ -145,6 +145,17 @@
                     </span>
                 @endif
 
+                {{-- Push obaveštenja o novim porudžbinama (prikazuje se samo ako browser podržava i VAPID ključ je podešen) --}}
+                @if(config('services.firebase.vapid_key'))
+                    <button type="button" class="mwa-push-btn" id="mwaPushButton" hidden
+                            data-token-url="{{ route('admin.fcm.token') }}"
+                            data-vapid-key="{{ config('services.firebase.vapid_key') }}"
+                            data-firebase='@json(config('services.firebase.web'))'>
+                        <i class="bi bi-bell"></i>
+                        <span data-push-label>Uključi obaveštenja</span>
+                    </button>
+                @endif
+
                 <div class="dropdown">
                     <button class="mwa-user" type="button" data-bs-toggle="dropdown" aria-expanded="false">
                         <span class="mwa-user__avatar">{{ mb_strtoupper(mb_substr($adminUser->name ?? 'A', 0, 1)) }}</span>
@@ -211,6 +222,10 @@ document.addEventListener('DOMContentLoaded', function () {
     });
 });
 </script>
+
+@if(config('services.firebase.vapid_key'))
+    <script type="module" src="{{ asset('js/admin-push.js') }}?v={{ filemtime(public_path('js/admin-push.js')) }}"></script>
+@endif
 
 @yield('scripts')
 </body>
