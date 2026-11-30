@@ -52,6 +52,13 @@
                 <i class="bi bi-scooter"></i> Porudžbina je na putu do vas.
             @endif
         </div>
+
+        {{-- Push: obavesti me kad restoran prihvati ili odbije (samo dok porudžbina čeka ili se priprema) --}}
+        @if(in_array($order->status, ['primljena', 'u_pripremi'], true))
+            <button type="button" class="mw-push-btn" data-customer-push data-order-id="{{ $order->id }}">
+                <i class="bi bi-bell"></i> <span data-push-label>Obaveštavaj me o porudžbini</span>
+            </button>
+        @endif
     @endif
 
     @if($isRejected)

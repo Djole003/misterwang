@@ -621,6 +621,11 @@
                     <p class="mw-drawer__note mb-0 mt-2" x-show="placedOrder.address" x-text="'Adresa: ' + placedOrder.address"></p>
                 </div>
 
+                {{-- Push kupcu: prihvaćena / odbijena porudžbina (prikazuje se samo ako browser podržava) --}}
+                <button type="button" class="mw-push-btn mt-3" data-customer-push :data-order-id="placedOrder.id">
+                    <i class="bi bi-bell"></i> <span data-push-label>Obaveštavaj me o porudžbini</span>
+                </button>
+
                 <div class="d-grid gap-2 mt-3">
                     <button type="button" class="btn mw-btn-primary" data-bs-dismiss="offcanvas" @click="startNewOrder()">Nazad na jelovnik</button>
                     @auth
@@ -641,6 +646,7 @@
 @include('partials.footer')
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+@include('partials.customer-push')
 <script src="{{ asset('js/order-app.js') }}?v={{ filemtime(public_path('js/order-app.js')) }}"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js"></script>
 <script>

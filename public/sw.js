@@ -7,7 +7,7 @@
  * - Pri svakoj izmeni ovog fajla povećati verziju → stari keš se briše pri aktivaciji.
  * - firebase-messaging-sw.js je zaseban worker i ovaj fajl ga ne dira.
  */
-const CACHE_VERSION = 'mister-wang-v12';
+const CACHE_VERSION = 'mister-wang-v13';
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 const OFFLINE_URL = '/offline.html';
 

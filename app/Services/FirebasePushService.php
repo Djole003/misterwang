@@ -2,7 +2,10 @@
 
 namespace App\Services;
 
+use App\Models\Order;
+use Carbon\Carbon;
 use Google\Client as GoogleClient;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -10,11 +13,13 @@ use Illuminate\Support\Facades\Log;
 use Throwable;
 
 /**
- * Push obaveštenja adminima o novoj porudžbini (Firebase Cloud Messaging HTTP v1).
+ * Push obaveštenja (Firebase Cloud Messaging HTTP v1):
+ * - adminima o novoj porudžbini (tokeni u admin_fcm_tokens),
+ * - kupcima kada je porudžbina prihvaćena ili odbijena (tokeni u customer_push_tokens).
  *
  * - Nikad ne baca grešku pozivaocu: svaki problem se upisuje u log, porudžbina ostaje netaknuta.
- * - Pristupni OAuth token se čuva u kešu (važi 1 sat), pa se Google ne poziva za svaku porudžbinu.
- * - Tokeni uređaja koje FCM prijavi kao nevažeće (UNREGISTERED / 404) brišu se iz admin_fcm_tokens.
+ * - Pristupni OAuth token se čuva u kešu (važi 1 sat), pa se Google ne poziva za svaku poruku.
+ * - Tokeni uređaja koje FCM prijavi kao nevažeće (UNREGISTERED / 404) brišu se iz odgovarajuće tabele.
  * - Privatni ključ i pun token uređaja se nikad ne upisuju u log.
  */
 class FirebasePushService
@@ -25,10 +30,17 @@ class FirebasePushService
 
     private const TIMEOUT_SECONDS = 5;
 
+    private const ADMIN_TOKENS_TABLE = 'admin_fcm_tokens';
+
+    private const CUSTOMER_TOKENS_TABLE = 'customer_push_tokens';
+
+    /**
+     * Adminima: stigla je nova porudžbina.
+     */
     public function sendNewOrderNotification(int $orderId): void
     {
-        try {
-            $tokens = DB::table('admin_fcm_tokens')->pluck('token');
+        $this->sendSafely($orderId, function () use ($orderId) {
+            $tokens = DB::table(self::ADMIN_TOKENS_TABLE)->pluck('token');
 
             if ($tokens->isEmpty()) {
                 Log::info('FCM: nema registrovanih uređaja admina, push nije poslat', ['order_id' => $orderId]);
@@ -36,15 +48,106 @@ class FirebasePushService
                 return;
             }
 
-            $accessToken = $this->accessToken();
+            $this->sendToTokens($tokens, self::ADMIN_TOKENS_TABLE, $orderId, [
+                'title' => '🍜 Nova porudžbina',
+                'body' => "Stigla je nova porudžbina #{$orderId}",
+                'url' => '/admin/orders',
+                'tag' => "order-{$orderId}",
+            ]);
+        });
+    }
 
-            if ($accessToken === null) {
-                return;
-            }
+    /**
+     * Kupcu: restoran je prihvatio porudžbinu (sa procenjenim vremenom koje je restoran dao).
+     */
+    public function notifyCustomerOrderAccepted(Order $order): void
+    {
+        $this->sendSafely((int) $order->id, function () use ($order) {
+            $readyAt = $order->ready_at ? Carbon::parse($order->ready_at) : null;
+            $isDelivery = $order->order_type === 'delivery';
 
-            foreach ($tokens as $token) {
-                $this->sendToDevice((string) $token, $accessToken, $orderId);
-            }
+            $body = $readyAt
+                ? ($isDelivery
+                    ? 'Priprema je počela. Dostava bi trebalo da stigne oko '.$readyAt->format('H:i').'.'
+                    : 'Priprema je počela. Spremna za preuzimanje oko '.$readyAt->format('H:i').'.')
+                : 'Restoran je prihvatio vašu porudžbinu.';
+
+            $this->sendToCustomer($order, '✅ Porudžbina #'.$order->id.' je prihvaćena', $body);
+        });
+    }
+
+    /**
+     * Kupcu: restoran je odbio porudžbinu (sa razlogom).
+     */
+    public function notifyCustomerOrderRejected(Order $order): void
+    {
+        $this->sendSafely((int) $order->id, function () use ($order) {
+            $reason = trim((string) $order->rejection_reason);
+
+            $this->sendToCustomer(
+                $order,
+                '❌ Porudžbina #'.$order->id.' je odbijena',
+                $reason !== '' ? 'Razlog: '.$reason : 'Restoran trenutno ne može da prihvati porudžbinu.'
+            );
+        });
+    }
+
+    /**
+     * Tokeni kupca za porudžbinu: uređaji registrovani za tu porudžbinu i, za prijavljenog kupca,
+     * svi njegovi uređaji (važe i za buduće porudžbine).
+     */
+    public function customerTokens(Order $order): Collection
+    {
+        return DB::table(self::CUSTOMER_TOKENS_TABLE)
+            ->where(function ($query) use ($order) {
+                $query->where('order_id', $order->id);
+
+                if ($order->user_id) {
+                    $query->orWhere('user_id', $order->user_id);
+                }
+            })
+            ->pluck('token')
+            ->unique()
+            ->values();
+    }
+
+    private function sendToCustomer(Order $order, string $title, string $body): void
+    {
+        $tokens = $this->customerTokens($order);
+
+        if ($tokens->isEmpty()) {
+            return;
+        }
+
+        // Prijavljeni kupac vidi porudžbinu u "Moje porudžbine"; gost (bez naloga) dolazi na stranicu za poručivanje
+        $this->sendToTokens($tokens, self::CUSTOMER_TOKENS_TABLE, (int) $order->id, [
+            'title' => $title,
+            'body' => $body,
+            'url' => $order->user_id ? '/profile/orders' : '/pocetna',
+            'tag' => 'customer-order-'.$order->id,
+        ]);
+    }
+
+    /**
+     * @param  array{title: string, body: string, url: string, tag: string}  $message
+     */
+    private function sendToTokens(Collection $tokens, string $table, int $orderId, array $message): void
+    {
+        $accessToken = $this->accessToken();
+
+        if ($accessToken === null) {
+            return;
+        }
+
+        foreach ($tokens as $token) {
+            $this->sendToDevice((string) $token, $accessToken, $table, $orderId, $message);
+        }
+    }
+
+    private function sendSafely(int $orderId, callable $callback): void
+    {
+        try {
+            $callback();
         } catch (Throwable $e) {
             Log::error('FCM: slanje push obaveštenja nije uspelo', [
                 'order_id' => $orderId,
@@ -93,7 +196,10 @@ class FirebasePushService
         return (string) $response['access_token'];
     }
 
-    private function sendToDevice(string $token, string $accessToken, int $orderId): void
+    /**
+     * @param  array{title: string, body: string, url: string, tag: string}  $message
+     */
+    private function sendToDevice(string $token, string $accessToken, string $table, int $orderId, array $message): void
     {
         $projectId = (string) config('services.firebase.project_id');
 
@@ -106,20 +212,20 @@ class FirebasePushService
                     'message' => [
                         'token' => $token,
                         'notification' => [
-                            'title' => '🍜 Nova porudžbina',
-                            'body' => "Stigla je nova porudžbina #{$orderId}",
+                            'title' => $message['title'],
+                            'body' => $message['body'],
                         ],
                         'data' => [
                             'order_id' => (string) $orderId,
-                            'url' => '/admin/orders',
+                            'url' => $message['url'],
                         ],
                         'webpush' => [
-                            // Isti tag kao kod prikaza u otvorenom panelu → jedna porudžbina = jedno obaveštenje
+                            // Isti tag kao kod prikaza na otvorenoj stranici → jedna porudžbina = jedno obaveštenje
                             'notification' => [
-                                'tag' => "order-{$orderId}",
+                                'tag' => $message['tag'],
                                 'icon' => '/icons/icon-192.png',
                             ],
-                            'fcm_options' => ['link' => url('/admin/orders')],
+                            'fcm_options' => ['link' => url($message['url'])],
                         ],
                     ],
                 ]);
@@ -149,7 +255,7 @@ class FirebasePushService
 
         // Uređaj više ne prima obaveštenja (odjavljen, obrisan browser…) → token se briše
         if ($response->status() === 404 || $errorCode === 'UNREGISTERED') {
-            DB::table('admin_fcm_tokens')->where('token', $token)->delete();
+            DB::table($table)->where('token', $token)->delete();
         }
 
         // Pristupni token je istekao ili opozvan → sledeći pokušaj traži novi

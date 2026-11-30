@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Order;
 use App\Models\Restaurant;
+use App\Services\FirebasePushService;
 use App\Services\OrderNotificationService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -266,6 +267,9 @@ class AdminOrderController extends Controller
         // Email kupcu (samo jednom; greška u slanju ne utiče na prihvatanje)
         app(OrderNotificationService::class)->orderAccepted($order);
 
+        // Push kupcu posle odgovora (prihvatanje je moguće samo jednom – iz statusa "primljena")
+        $this->pushToCustomerLater($order, 'accepted');
+
         return response()->json([
             'success' => true,
             'order_id' => $order->id,
@@ -309,6 +313,9 @@ class AdminOrderController extends Controller
 
         // Email kupcu (samo jednom; greška u slanju ne utiče na odbijanje)
         app(OrderNotificationService::class)->orderRejected($order);
+
+        // Push kupcu posle odgovora (odbijena porudžbina se više ne može ponovo odbiti)
+        $this->pushToCustomerLater($order, 'rejected');
 
         return back()->with('success', 'Porudžbina je uspešno odbijena.');
     }
@@ -357,6 +364,31 @@ class AdminOrderController extends Controller
             'status' => $order->status,
             'finishes_at' => $order->status === 'dostavlja_se' ? $order->ready_at?->toIso8601String() : null,
         ]);
+    }
+
+    /**
+     * Push kupcu o prihvatanju/odbijanju – šalje se posle odgovora adminu; neuspeh se samo loguje.
+     */
+    private function pushToCustomerLater(Order $order, string $event): void
+    {
+        $orderId = (int) $order->id;
+
+        defer(function () use ($orderId, $event) {
+            try {
+                $order = Order::find($orderId);
+
+                if (! $order) {
+                    return;
+                }
+
+                $push = app(FirebasePushService::class);
+                $event === 'accepted'
+                    ? $push->notifyCustomerOrderAccepted($order)
+                    : $push->notifyCustomerOrderRejected($order);
+            } catch (\Throwable $e) {
+                \Log::error('FCM push kupcu nije uspeo', ['order_id' => $orderId, 'error' => $e->getMessage()]);
+            }
+        });
     }
 
     /**

@@ -79,6 +79,8 @@ if ('serviceWorker' in navigator) {
 }
 </script>
 
+@include('partials.customer-push')
+
 @stack('scripts')
 </body>
 </html>

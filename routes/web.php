@@ -174,6 +174,11 @@ Route::middleware([EnsureRestaurantSelected::class])->group(function () {
     Route::get('/thankyou', [OrderController::class, 'thankyou'])
         ->name('order.thankyou');
 
+    // Push obaveštenja kupcu o porudžbini (gost: samo porudžbina iz sesije; prijavljen: samo svoja)
+    Route::post('/porudzbine/{order}/obavestenja', [\App\Http\Controllers\CustomerPushTokenController::class, 'store'])
+        ->middleware('throttle:20,1')
+        ->name('orders.push-token');
+
     /*
     |--------------------------------------------------------------------------
     | TIP PORUDŽBINE

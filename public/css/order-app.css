@@ -1258,3 +1258,18 @@
 .mw-profile__data dt { color: var(--mw-muted); font-size: 0.85rem; font-weight: 600; }
 .mw-profile__data dd { margin: 2px 0 0; font-weight: 700; word-break: break-word; }
 .mw-profile__form { max-width: 460px; }
+
+/* =========================================================
+   Push obaveštenja kupcu (dugme se prikazuje samo ako browser podržava web push)
+   ========================================================= */
+.mw-push-btn { display: none; }
+.mw-push-supported .mw-push-btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px; width: 100%;
+    min-height: 44px; padding: 8px 16px; border-radius: 12px;
+    border: 1px dashed var(--mw-gold); background: #fff8e6; color: var(--mw-ink); font-weight: 700;
+}
+.mw-push-supported .mw-push-btn:hover:not(:disabled) { background: #ffefc7; }
+.mw-push-btn[data-state="granted"] { border-style: solid; border-color: #9ad5b3; background: #e9f6ee; color: #155e3b; }
+.mw-push-btn[data-state="denied"], .mw-push-btn[data-state="error"] { border-style: solid; border-color: #f4c7c7; background: #fdecec; color: #8f1c1c; }
+.mw-push-btn:disabled { cursor: default; }
+.mw-order__progress + .mw-push-btn { margin-top: 10px; }
