@@ -14,6 +14,11 @@
         ? \Carbon\Carbon::parse($order->ready_at)
         : null;
 
+    // Dostava na putu: ready_at je očekivano vreme dostave (restoran ga bira pri "Spremno za dostavu")
+    $deliveryEta = $order->ready_at && $order->status === 'dostavlja_se'
+        ? \Carbon\Carbon::parse($order->ready_at)
+        : null;
+
     $hasItemPrices = $order->orderProducts->every(fn ($item) => $item->hasStoredPrice());
 @endphp
 
@@ -41,6 +46,8 @@
                 <i class="bi bi-clock"></i> Procenjeno vreme {{ $isDelivery ? 'polaska' : 'preuzimanja' }}: <strong>{{ $readyAt->format('H:i') }}</strong>
             @elseif($order->status === 'u_pripremi')
                 <i class="bi bi-fire"></i> Porudžbina se priprema.
+            @elseif($deliveryEta)
+                <i class="bi bi-scooter"></i> Porudžbina je na putu do vas. Očekivana dostava oko <strong>{{ $deliveryEta->format('H:i') }}</strong>.
             @elseif($order->status === 'dostavlja_se')
                 <i class="bi bi-scooter"></i> Porudžbina je na putu do vas.
             @endif

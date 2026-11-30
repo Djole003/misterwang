@@ -135,7 +135,8 @@ class UserOrdersPageTest extends TestCase
         $this->actingAs($this->customer)
             ->withSession(['restaurant_id' => $this->restaurant->id, 'order_type' => 'delivery'])
             ->post(route('orders.repeat', $order))
-            ->assertRedirect(route('order.cart'));
+            ->assertRedirect(route('index').'#korpa')        // nova stranica sa otvorenom bočnom korpom
+            ->assertSessionHas('success');
 
         $this->assertSame([[
             'product_id' => $this->meal->id,

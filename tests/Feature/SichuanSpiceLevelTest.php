@@ -154,7 +154,7 @@ class SichuanSpiceLevelTest extends TestCase
         // Restoran – detalji porudžbine
         $this->actingAs($admin)
             ->get(route('admin.orders.details', Order::sole()->id))
-            ->assertSee('Ljutina: Srednje ljuto');
+            ->assertSeeText('Ljutina: Srednje ljuto');
     }
 
     public function test_order_without_spice_level_is_rejected(): void

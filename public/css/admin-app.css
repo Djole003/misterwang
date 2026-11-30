@@ -490,3 +490,283 @@ section[id] { scroll-margin-top: calc(var(--mwa-header-h) + 16px); }
 @media (max-width: 575.98px) {
     .mwa-push-btn span { display: none; }
 }
+
+/* =========================================================
+   Porudžbine uživo – POS/KDS ekran (/admin/orders)
+   ========================================================= */
+:root {
+    --kds-waiting: #f59e0b;
+    --kds-waiting-soft: #fff6e0;
+    --kds-preparing: #2563eb;
+    --kds-preparing-soft: #e8f0ff;
+    --kds-ready: #16a34a;
+    --kds-late: #dc2626;
+    --kds-late-soft: #fdecec;
+}
+
+/* ----- Raspored: dve kolone ----- */
+.kds-board {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px;
+    align-items: start;
+}
+.kds-col {
+    background: #efebe4;
+    border-radius: 16px;
+    padding: 12px;
+    min-height: 240px;
+}
+.kds-col__head {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 10px; padding: 4px 4px 12px;
+    position: sticky; top: var(--mwa-header-h); z-index: 5;
+    background: #efebe4;
+}
+.kds-col__title { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 1.05rem; font-weight: 800; }
+.kds-dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+.kds-dot.is-waiting { background: var(--kds-waiting); box-shadow: 0 0 0 4px rgba(245, 158, 11, 0.2); }
+.kds-dot.is-preparing { background: var(--kds-preparing); box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.18); }
+.kds-col__count {
+    min-width: 40px; height: 32px; padding: 0 10px; border-radius: 999px;
+    display: inline-flex; align-items: center; justify-content: center;
+    font-weight: 800; font-size: 1.05rem; color: #fff;
+}
+.kds-col__count.is-waiting { background: var(--kds-waiting); color: #3b2a00; }
+.kds-col__count.is-preparing { background: var(--kds-preparing); }
+.kds-col__list { display: flex; flex-direction: column; gap: 12px; }
+.kds-empty {
+    display: flex; flex-direction: column; align-items: center; gap: 6px;
+    padding: 36px 12px; color: var(--mwa-muted); border: 2px dashed #ddd5c8; border-radius: 14px; font-weight: 600;
+}
+.kds-empty i { font-size: 1.8rem; opacity: 0.6; }
+
+/* ----- Kartica ----- */
+.kds-card {
+    background: var(--mwa-surface);
+    border-radius: 14px;
+    box-shadow: 0 2px 10px rgba(28, 28, 30, 0.07);
+    border-left: 6px solid #c9c2b6;
+    overflow: hidden;
+}
+.kds-card.is-waiting { border-left-color: var(--kds-waiting); }
+.kds-card.is-preparing { border-left-color: var(--kds-preparing); }
+.kds-card.is-delivering { border-left-color: var(--kds-ready); }
+.kds-card.is-rejected { border-left-color: var(--kds-late); }
+.kds-card.is-late { border-left-color: var(--kds-late); box-shadow: 0 0 0 2px rgba(220, 38, 38, 0.35), 0 2px 10px rgba(28, 28, 30, 0.07); }
+
+/* Nova porudžbina koja čeka – pulsira dok je neko ne otvori (klasa .blink iz JS-a) */
+.kds-card.blink { animation: kds-pulse 1.2s ease-in-out infinite; }
+@keyframes kds-pulse {
+    0%, 100% { box-shadow: 0 2px 10px rgba(28, 28, 30, 0.07); background: #fff; }
+    50% { box-shadow: 0 0 0 4px rgba(245, 158, 11, 0.45); background: #fffaf0; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .kds-card.blink { animation: none; box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.55); }
+}
+
+.kds-card__head {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    gap: 6px 10px; padding: 10px 14px; border-bottom: 1px solid var(--mwa-line);
+}
+.kds-card.is-waiting .kds-card__head { background: var(--kds-waiting-soft); }
+.kds-card.is-preparing .kds-card__head { background: var(--kds-preparing-soft); }
+.kds-card.is-late .kds-card__head { background: var(--kds-late-soft); }
+.kds-card__title { display: flex; align-items: center; gap: 8px; }
+.kds-card__id { font-size: 1.35rem; font-weight: 900; letter-spacing: 0.2px; line-height: 1; }
+.kds-type {
+    display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; border-radius: 999px;
+    font-size: 0.78rem; font-weight: 700; background: #fff; border: 1px solid var(--mwa-line);
+}
+.kds-type.is-delivery { color: #9a3412; border-color: #fed7aa; background: #fff7ed; }
+.kds-type.is-takeaway { color: #115e59; border-color: #99f6e4; background: #f0fdfa; }
+.kds-card__meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 0.82rem; }
+.kds-time { font-weight: 700; color: var(--mwa-ink); }
+.kds-age { color: var(--mwa-muted); font-weight: 600; }
+.kds-age.is-old { color: var(--kds-late); }
+.kds-status {
+    display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; border-radius: 999px;
+    font-size: 0.75rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.3px; color: #fff;
+}
+.kds-status.is-waiting { background: var(--kds-waiting); color: #3b2a00; }
+.kds-status.is-preparing { background: var(--kds-preparing); }
+.kds-status.is-delivering { background: var(--kds-ready); }
+.kds-status.is-rejected { background: var(--kds-late); }
+.kds-status.is-other { background: #6b7280; }
+
+/* Kupac */
+.kds-customer {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px;
+    padding: 10px 14px 6px; font-size: 0.92rem;
+}
+.kds-customer__name { font-weight: 800; }
+.kds-customer__phone { color: var(--mwa-ink); font-weight: 700; text-decoration: none; }
+.kds-customer__phone:hover { color: var(--mwa-red); }
+.kds-customer__address { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; color: var(--mwa-ink-soft); }
+.kds-zone { font-size: 0.78rem; font-weight: 700; color: #9a3412; background: #fff7ed; border-radius: 6px; padding: 1px 7px; }
+.kds-customer i { color: var(--mwa-muted); margin-right: 2px; }
+
+/* Odbrojavanje, napomena, odbijeno */
+.kds-countdown {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px;
+    margin: 6px 14px 4px; padding: 8px 12px; border-radius: 10px;
+    background: var(--kds-preparing-soft); color: #1e3a8a; font-size: 0.85rem; font-weight: 600;
+}
+.kds-countdown__time { font-size: 1.35rem; font-weight: 900; font-variant-numeric: tabular-nums; color: #1e3a8a; }
+.kds-countdown__time.text-danger { color: var(--kds-late) !important; }
+.kds-countdown__at { color: var(--mwa-muted); }
+.kds-late { margin-left: auto; background: var(--kds-late); color: #fff; font-weight: 900; padding: 3px 10px; border-radius: 999px; letter-spacing: 0.5px; }
+.kds-card.is-late .kds-countdown { background: var(--kds-late-soft); color: #991b1b; }
+
+.kds-note {
+    display: flex; gap: 8px; margin: 6px 14px 4px; padding: 8px 12px; border-radius: 10px;
+    background: #fef3c7; border: 1px solid #fcd34d; color: #78350f; font-size: 0.9rem;
+}
+.kds-note i { font-size: 1.05rem; }
+.kds-alert { display: flex; gap: 8px; margin: 6px 14px; padding: 8px 12px; border-radius: 10px; font-size: 0.88rem; }
+.kds-alert.is-danger { background: var(--kds-late-soft); color: #991b1b; }
+
+/* Stavke */
+.kds-items { list-style: none; margin: 6px 0 0; padding: 0 14px; }
+.kds-item {
+    display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; align-items: start;
+    padding: 8px 0; border-top: 1px dashed var(--mwa-line);
+}
+.kds-item:first-child { border-top: 0; }
+.kds-item__qty {
+    min-width: 36px; text-align: center; padding: 2px 6px; border-radius: 8px;
+    background: var(--mwa-ink); color: #fff; font-weight: 900; font-size: 0.95rem;
+}
+.kds-item__name { font-weight: 800; font-size: 0.98rem; line-height: 1.25; }
+.kds-item__options { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.kds-opt { font-size: 0.8rem; background: #f4f1ec; border-radius: 6px; padding: 2px 7px; color: var(--mwa-ink); }
+.kds-opt__label { color: var(--mwa-muted); font-weight: 600; }
+.kds-spice {
+    display: inline-block; margin-top: 4px; font-size: 0.82rem; font-weight: 600;
+    background: #fee2e2; color: #991b1b; border-radius: 6px; padding: 2px 8px;
+}
+.kds-chef-note {
+    margin-top: 5px; font-size: 0.85rem; background: #ede9fe; color: #4c1d95;
+    border-radius: 8px; padding: 4px 8px;
+}
+.kds-item__price { text-align: right; white-space: nowrap; font-size: 0.88rem; }
+.kds-item__old { display: block; color: var(--mwa-muted); font-size: 0.75rem; }
+
+/* Ukupno i akcije */
+.kds-card__foot {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+    margin-top: 6px; padding: 10px 14px; border-top: 1px solid var(--mwa-line); background: #faf8f5;
+}
+.kds-total { display: flex; align-items: baseline; gap: 8px; }
+.kds-total span { color: var(--mwa-muted); font-size: 0.8rem; font-weight: 700; text-transform: uppercase; }
+.kds-total strong { font-size: 1.25rem; font-weight: 900; }
+.kds-actions { display: flex; gap: 8px; margin-left: auto; }
+.kds-btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    min-height: 44px; padding: 0 18px; border-radius: 10px; border: 0;
+    font-weight: 800; font-size: 0.95rem; cursor: pointer; transition: transform 0.1s ease, filter 0.15s ease;
+}
+.kds-btn:active { transform: scale(0.97); }
+.kds-btn:hover { filter: brightness(0.95); }
+.kds-btn:focus-visible { outline: 3px solid rgba(37, 99, 235, 0.45); outline-offset: 2px; }
+.kds-btn.is-accept { background: var(--kds-ready); color: #fff; min-width: 140px; font-size: 1rem; }
+.kds-btn.is-reject { background: #fff; color: var(--kds-late); border: 2px solid #f4c7c7; }
+.kds-btn.is-ready { background: var(--kds-preparing); color: #fff; min-width: 140px; }
+
+/* Modal za vreme pripreme: veća dugmad (tablet) */
+#acceptOrderModal .prep-time-btn { min-width: 84px; min-height: 48px; font-weight: 800; border-radius: 10px; }
+
+/* ----- Tabovi (samo telefon) ----- */
+.kds-tabs { display: none; }
+
+/* Tablet: uža kartica */
+@media (max-width: 1199.98px) {
+    .kds-board { gap: 12px; }
+    .kds-col { padding: 10px; }
+    .kds-btn { padding: 0 14px; }
+    .kds-btn.is-accept, .kds-btn.is-ready { min-width: 0; }
+}
+
+/* Telefon: jedna kolona, prebacivanje tabovima */
+@media (max-width: 767.98px) {
+    .kds-tabs {
+        display: grid; grid-template-columns: 1fr 1fr; gap: 6px;
+        position: sticky; top: var(--mwa-header-h); z-index: 10;
+        background: var(--mwa-bg); padding: 4px 0 10px;
+    }
+    .kds-tabs__btn {
+        display: flex; align-items: center; justify-content: center; gap: 6px;
+        min-height: 46px; border-radius: 12px; border: 1px solid var(--mwa-line);
+        background: #fff; font-weight: 800; color: var(--mwa-ink);
+    }
+    .kds-tabs__btn.is-active { background: var(--mwa-ink); color: #fff; border-color: var(--mwa-ink); }
+    .kds-tabs__count {
+        min-width: 26px; height: 24px; padding: 0 7px; border-radius: 999px;
+        display: inline-flex; align-items: center; justify-content: center; font-size: 0.85rem; color: #fff;
+    }
+    .kds-tabs__count.is-waiting { background: var(--kds-waiting); color: #3b2a00; }
+    .kds-tabs__count.is-preparing { background: var(--kds-preparing); }
+
+    .kds-board { grid-template-columns: 1fr; }
+    .kds-board[data-kds-active="waiting"] [data-kds-col="preparing"],
+    .kds-board[data-kds-active="preparing"] [data-kds-col="waiting"] { display: none; }
+    .kds-col { padding: 0; background: transparent; min-height: 0; }
+    .kds-col__head { display: none; }
+    .kds-actions { width: 100%; }
+    .kds-actions .kds-btn { flex: 1; }
+}
+
+/* =========================================================
+   Detalji porudžbine (modal na "Sve porudžbine")
+   ========================================================= */
+#orderModal .modal-header { border-bottom: 1px solid var(--mwa-line); }
+#orderModal .modal-title { font-weight: 800; font-size: 1.05rem; }
+.mwa-od { display: flex; flex-direction: column; gap: 14px; }
+.mwa-od__head {
+    display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 10px;
+    padding-bottom: 12px; border-bottom: 1px solid var(--mwa-line);
+}
+.mwa-od__id { font-size: 1.35rem; font-weight: 900; line-height: 1.2; }
+.mwa-od__date { color: var(--mwa-muted); font-size: 0.88rem; margin-top: 2px; }
+.mwa-od__badges { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.mwa-od__status {
+    display: inline-flex; align-items: center; padding: 4px 11px; border-radius: 999px;
+    font-size: 0.78rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.3px; color: #fff; background: #6b7280;
+}
+.mwa-od__status.is-waiting { background: var(--kds-waiting); color: #3b2a00; }
+.mwa-od__status.is-preparing { background: var(--kds-preparing); }
+.mwa-od__status.is-delivering { background: #0891b2; }
+.mwa-od__status.is-done { background: var(--kds-ready); }
+.mwa-od__status.is-rejected { background: var(--kds-late); }
+.mwa-od__status.is-cancelled { background: #6b7280; }
+.mwa-od__section { background: #faf8f5; border: 1px solid var(--mwa-line); border-radius: 12px; padding: 12px 14px; }
+.mwa-od__title { display: flex; align-items: center; gap: 6px; font-size: 0.85rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.4px; color: var(--mwa-muted); margin: 0 0 8px; }
+.mwa-od__grid { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 14px; margin: 0; font-size: 0.95rem; }
+.mwa-od__grid dt { color: var(--mwa-muted); font-weight: 600; }
+.mwa-od__grid dd { margin: 0; font-weight: 700; word-break: break-word; }
+.mwa-od__grid a { color: var(--mwa-ink); }
+.mwa-od__items { padding: 0; margin: 0; }
+.mwa-od__summary { display: flex; flex-direction: column; gap: 4px; padding: 0 4px; font-size: 0.95rem; }
+.mwa-od__summary > div { display: flex; justify-content: space-between; color: var(--mwa-ink-soft); }
+.mwa-od__total { padding-top: 8px; margin-top: 4px; border-top: 1px solid var(--mwa-line); color: var(--mwa-ink) !important; align-items: baseline; }
+.mwa-od__total span { font-weight: 800; text-transform: uppercase; font-size: 0.82rem; color: var(--mwa-muted); }
+.mwa-od__total strong { font-size: 1.35rem; font-weight: 900; }
+
+/* =========================================================
+   Porudžbine uživo – "U dostavi" (ispod kolone U pripremi)
+   ========================================================= */
+.kds-col__head--sub { margin-top: 16px; position: static; }
+.kds-dot.is-delivering { background: #0891b2; box-shadow: 0 0 0 4px rgba(8, 145, 178, 0.18); }
+.kds-col__count.is-delivering { background: #0891b2; }
+.kds-card.is-delivering { border-left-color: #0891b2; }
+.kds-card.is-delivering .kds-card__head { background: #e6f7fb; }
+.kds-status.is-delivering { background: #0891b2; }
+.kds-countdown.is-delivery { background: #e6f7fb; color: #155e75; }
+.kds-countdown.is-delivery .kds-countdown__time { color: #155e75; }
+.kds-card.is-delivering.is-late { box-shadow: 0 2px 10px rgba(28, 28, 30, 0.07); border-left-color: #0891b2; }
+.kds-card.is-delivering.is-late .kds-card__head { background: #e6f7fb; }
+.kds-card.is-delivering .kds-late { background: #0891b2; }
+#deliveryTimeModal .delivery-time-btn { min-width: 84px; min-height: 48px; font-weight: 800; border-radius: 10px; }
+@media (max-width: 767.98px) {
+    .kds-col__head--sub { display: flex; padding: 12px 4px 8px; background: transparent; }
+}

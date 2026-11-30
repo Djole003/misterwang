@@ -15,7 +15,7 @@
         'prihvacena' => ['Prihvaćena', 'is-accepted', 'bi-check2-circle'],
         'u_pripremi' => ['U pripremi', 'is-preparing', 'bi-fire'],
         'spremna' => ['Spremna', 'is-ready', 'bi-bag-check'],
-        'dostavlja_se' => ['Na dostavi', 'is-delivering', 'bi-scooter'],
+        'dostavlja_se' => ['U dostavi', 'is-delivering', 'bi-scooter'],
         'zavrsena' => ['Završena', 'is-done', 'bi-check-circle-fill'],
         'rejected' => ['Odbijena', 'is-rejected', 'bi-x-circle'],
         'otkazana' => ['Otkazana', 'is-cancelled', 'bi-slash-circle'],

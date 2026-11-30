@@ -66,8 +66,9 @@ class UserOrderController extends Controller
         // 🛒 Upis u session
         session(['cart' => $cart]);
 
+        // Nova stranica za poručivanje sa otvorenom bočnom korpom (#korpa), ne stara stranica /korpa
         return redirect()
-            ->route('order.cart')
-            ->with('success', '🔁 Porudžbina je ponovo dodata u korpu.');
+            ->to(route('index').'#korpa')
+            ->with('success', 'Porudžbina je ponovo dodata u korpu. Proverite stavke i nastavite na plaćanje.');
     }
 }

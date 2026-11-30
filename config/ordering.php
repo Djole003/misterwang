@@ -81,6 +81,15 @@ return [
     */
     'auto_cancel_orders_from' => env('ORDERS_AUTO_CANCEL_FROM'),
 
+    /*
+    | Dostava: kada restoran klikne "Spremno za dostavu", bira vreme dostave (minuti).
+    | Posle tog vremena porudžbina automatski prelazi iz "dostavlja_se" u "zavrsena" (orders:finish, svaki minut).
+    | Ova vrednost se koristi samo ako vreme nije poslato (npr. stara verzija stranice u browser-u).
+    */
+    'default_delivery_minutes' => 30,
+
+    'delivery_minutes_options' => [10, 15, 20, 25, 30, 40, 50, 60, 75, 90],
+
     // Ko naplaćuje dostavu je u bazi (restaurants.charges_delivery) i menja se u adminu → Podešavanja lokala.
 
     /*

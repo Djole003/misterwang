@@ -55,9 +55,16 @@ class AdminOrderController extends Controller
             ->orderBy('ready_at', 'asc')
             ->get();
 
+        // Dostave na putu – automatski prelaze u "zavrsena" kada istekne vreme dostave (orders:finish)
+        $deliveringOrders = $this->baseOrderQuery()
+            ->where('status', 'dostavlja_se')
+            ->orderBy('ready_at', 'asc')
+            ->get();
+
         return view('admin.orders.index', compact(
             'waitingOrders',
-            'preparingOrders'
+            'preparingOrders',
+            'deliveringOrders'
         ));
     }
 
@@ -75,7 +82,7 @@ class AdminOrderController extends Controller
     public const STATUS_FILTERS = [
         'primljena' => ['label' => 'Na čekanju', 'statuses' => ['primljena']],
         'u_pripremi' => ['label' => 'U pripremi', 'statuses' => ['u_pripremi']],
-        'dostavlja_se' => ['label' => 'Na dostavi', 'statuses' => ['dostavlja_se']],
+        'dostavlja_se' => ['label' => 'U dostavi', 'statuses' => ['dostavlja_se']],
         'zavrsena' => ['label' => 'Završena', 'statuses' => ['zavrsena']],
         'rejected' => ['label' => 'Odbijena', 'statuses' => ['rejected']],
         'otkazana' => ['label' => 'Otkazana', 'statuses' => self::CANCELLED_STATUSES],
@@ -220,70 +227,8 @@ class AdminOrderController extends Controller
 
         $order = $query->findOrFail($id);
 
-        $html = "
-            <h5 class='mb-3'>🧾 Narudžbina #{$order->id}</h5>
-
-            <div class='mb-2'><b>Kupac:</b> ".e($order->delivery_info['ime'] ?? '-')."</div>
-            <div class='mb-2'><b>Status:</b> ".e($order->status)."</div>
-            <div class='mb-2'><b>Tip:</b> ".e($order->order_type)."</div>
-            <div class='mb-2'><b>Ukupno:</b> ".number_format($order->total_price)." RSD</div>
-
-            <hr>
-
-            <h6 class='mb-3'>🍔 Proizvodi:</h6>
-            <ul class='list-group'>
-        ";
-
-        foreach ($order->orderProducts as $item) {
-
-            // Sve vrednosti se escape-uju – opcije stižu od kupca i ne smeju da ubace HTML u admin panel
-            $naziv = e($item->product->naziv
-                ?? $item->product->name
-                ?? 'Proizvod');
-
-            $details = $item->details ?? [];
-
-            if (! is_array($details)) {
-                $details = json_decode($details, true) ?? [];
-            }
-
-            // 🧠 priprema teksta
-            $size = ! empty($details['size']) ? '📏 '.e($details['size']) : '';
-            $sos = ! empty($details['sos']) ? '🥫 '.e($details['sos']) : '';
-            $meat = ! empty($details['meat']) ? '🍗 '.e($details['meat']) : '';
-            $spice = ! empty($details['spice']) ? '🌶️ Ljutina: '.e($details['spice']) : '';
-            $addonNames = $item->addOnNames();
-
-            $addons = ! empty($addonNames)
-                ? '➕ '.e(implode(', ', $addonNames))
-                : '';
-
-            // Cena sačuvana pri poručivanju; stare porudžbine je nemaju i ne preračunavamo ih
-            $itemPrice = $item->hasStoredPrice()
-                ? number_format((float) $item->line_total).' RSD'
-                : "<span class='text-muted fst-italic'>cena nije dostupna</span>";
-
-            $html .= "
-                <li class='list-group-item'>
-                    <div class='d-flex justify-content-between'>
-                        <strong>{$naziv}</strong>
-                        <span>x {$item->quantity} · {$itemPrice}</span>
-                    </div>
-
-                    <div class='text-muted small mt-1'>
-                        ".($size ? $size.'<br>' : '').'
-                        '.($sos ? $sos.'<br>' : '').'
-                        '.($meat ? $meat.'<br>' : '').'
-                        '.($spice ? $spice.'<br>' : '').'
-                        '.($addons ? $addons : '').'
-                    </div>
-                </li>
-            ';
-        }
-
-        $html .= '</ul>';
-
-        return $html;
+        // Prikaz je u Blade view-u (escape-ovanje opcija kupca radi Blade)
+        return view('admin.orders.details', ['order' => $order]);
     }
 
     /**
@@ -307,7 +252,8 @@ class AdminOrderController extends Controller
         }
 
         $request->validate([
-            'minutes' => 'required|integer|min:5|max:60',
+            // Ponuđena vremena u modalu idu do 70 min (ranije je max 60 odbijao izbor "70 min")
+            'minutes' => 'required|integer|min:5|max:90',
         ]);
 
         $minutes = (int) $request->minutes;
@@ -372,7 +318,7 @@ class AdminOrderController extends Controller
      * SPREMNO DUGME
      * ============================
      */
-    public function ready(Order $order)
+    public function ready(Request $request, Order $order)
     {
         if (
             auth()->user()->role === 'admin' &&
@@ -393,13 +339,23 @@ class AdminOrderController extends Controller
         }
 
         if ($order->order_type === 'delivery') {
+            // Vreme dostave koje restoran izabere pri "Spremno za dostavu"; posle njega orders:finish
+            // automatski prebacuje porudžbinu u "zavrsena" (radi na serveru, bez otvorenog admin panela)
+            $validated = $request->validate([
+                'minutes' => 'nullable|integer|min:5|max:120',
+            ]);
+
+            $minutes = (int) ($validated['minutes'] ?? config('ordering.default_delivery_minutes', 30));
+
             $order->status = 'dostavlja_se';
+            $order->ready_at = now()->addMinutes($minutes);
             $order->save();
         }
 
         return response()->json([
             'success' => true,
             'status' => $order->status,
+            'finishes_at' => $order->status === 'dostavlja_se' ? $order->ready_at?->toIso8601String() : null,
         ]);
     }
 

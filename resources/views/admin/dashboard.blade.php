@@ -9,7 +9,7 @@
     $statusBadges = [
         'primljena' => ['Na čekanju', 'is-waiting'],
         'u_pripremi' => ['U pripremi', 'is-preparing'],
-        'dostavlja_se' => ['Na dostavi', 'is-delivering'],
+        'dostavlja_se' => ['U dostavi', 'is-delivering'],
         'zavrsena' => ['Završena', 'is-done'],
         'rejected' => ['Odbijena', 'is-rejected'],
         'otkazana' => ['Otkazana', 'is-cancelled'],
