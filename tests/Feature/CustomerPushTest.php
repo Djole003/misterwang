@@ -107,7 +107,7 @@ class CustomerPushTest extends TestCase
             ->assertJsonValidationErrors('token');
     }
 
-    public function test_accepting_order_sends_push_with_ready_time(): void
+    public function test_accepting_delivery_order_sends_push_without_arrival_time(): void
     {
         $order = $this->order(null, 'delivery');
         $this->registerToken($order->id, null);
@@ -122,9 +122,99 @@ class CustomerPushTest extends TestCase
         Http::assertSentCount(1);
         Http::assertSent(fn (Request $request) => $request['message']['token'] === self::TOKEN
             && $request['message']['notification']['title'] === '✅ Porudžbina #'.$order->id.' je prihvaćena'
-            && str_contains($request['message']['notification']['body'], 'Dostava bi trebalo da stigne oko 18:25')
+            && $request['message']['notification']['body'] === 'Priprema je počela.'   // vreme dolaska stiže tek uz "na putu"
             && $request['message']['webpush']['notification']['tag'] === 'customer-order-'.$order->id
             && $request['message']['data']['url'] === '/pocetna');   // gost nema "Moje porudžbine"
+    }
+
+    public function test_accepting_takeaway_order_sends_push_with_pickup_time(): void
+    {
+        $order = $this->order(null, 'takeaway');
+        $this->registerToken($order->id, null);
+        Cache::put(FirebasePushService::ACCESS_TOKEN_CACHE_KEY, 'pristupni-token', 600);
+        Http::fake([self::FCM_URL => Http::response(['name' => 'ok'])]);
+
+        $this->withoutDefer()
+            ->actingAs($this->admin)
+            ->postJson(route('admin.orders.accept', $order), ['minutes' => 25])
+            ->assertOk();
+
+        Http::assertSent(fn (Request $request) => $request['message']['notification']['body'] === 'Priprema je počela. Spremna za preuzimanje oko 18:25.');
+    }
+
+    public function test_delivery_customer_gets_on_the_way_push_with_chosen_delivery_time(): void
+    {
+        $order = $this->order($this->customer->id, 'delivery', 'u_pripremi');
+        $this->registerToken($order->id, $this->customer->id);
+        Http::fake([self::FCM_URL => Http::response(['name' => 'ok'])]);
+
+        // 18:30 "Spremno za dostavu", admin bira 40 min → očekivana dostava 19:10
+        Carbon::setTestNow('2026-11-30 18:30:00');
+        Cache::put(FirebasePushService::ACCESS_TOKEN_CACHE_KEY, 'pristupni-token', 600);
+        $this->withoutDefer()
+            ->actingAs($this->admin)
+            ->postJson(route('admin.orders.ready', $order), ['minutes' => 40])
+            ->assertOk()
+            ->assertJsonPath('status', 'dostavlja_se');
+
+        Http::assertSentCount(1);
+        Http::assertSent(fn (Request $request) => $request['message']['token'] === self::TOKEN
+            && $request['message']['notification']['title'] === '🚚 Porudžbina #'.$order->id.' je na putu'
+            && $request['message']['notification']['body'] === 'Očekivana dostava oko 19:10.'
+            && $request['message']['webpush']['notification']['tag'] === 'customer-order-'.$order->id
+            && $request['message']['data']['url'] === '/profile/orders');
+    }
+
+    public function test_takeaway_customer_does_not_get_on_the_way_push(): void
+    {
+        $order = $this->order(null, 'takeaway', 'u_pripremi');
+        $this->registerToken($order->id, null);
+        Cache::put(FirebasePushService::ACCESS_TOKEN_CACHE_KEY, 'pristupni-token', 600);
+        Http::fake();
+
+        $this->withoutDefer()
+            ->actingAs($this->admin)
+            ->postJson(route('admin.orders.ready', $order), ['minutes' => 40])
+            ->assertOk()
+            ->assertJsonPath('status', 'zavrsena');
+
+        Http::assertNothingSent();
+    }
+
+    public function test_repeated_ready_click_does_not_send_duplicate(): void
+    {
+        $order = $this->order(null, 'delivery', 'u_pripremi');
+        $this->registerToken($order->id, null);
+        Cache::put(FirebasePushService::ACCESS_TOKEN_CACHE_KEY, 'pristupni-token', 600);
+        Http::fake([self::FCM_URL => Http::response(['name' => 'ok'])]);
+
+        $this->withoutDefer()->actingAs($this->admin)
+            ->postJson(route('admin.orders.ready', $order), ['minutes' => 30])
+            ->assertOk();
+
+        // Drugi klik: porudžbina više nije "u_pripremi" → odbijeno, bez novog obaveštenja
+        $this->withoutDefer()->actingAs($this->admin)
+            ->postJson(route('admin.orders.ready', $order), ['minutes' => 30])
+            ->assertStatus(400);
+
+        Http::assertSentCount(1);
+    }
+
+    public function test_on_the_way_push_failure_does_not_block_status_change(): void
+    {
+        $order = $this->order(null, 'delivery', 'u_pripremi');
+
+        $this->mock(FirebasePushService::class, function ($mock) {
+            $mock->shouldReceive('notifyCustomerOrderOnTheWay')->once()->andThrow(new \RuntimeException('FCM pao'));
+        });
+        Log::spy();
+
+        $this->withoutDefer()->actingAs($this->admin)
+            ->postJson(route('admin.orders.ready', $order), ['minutes' => 30])
+            ->assertOk();
+
+        $this->assertSame('dostavlja_se', $order->fresh()->status);
+        Log::shouldHaveReceived('error')->withArgs(fn ($message) => $message === 'FCM push kupcu nije uspeo')->once();
     }
 
     public function test_rejecting_order_sends_push_with_reason_to_all_customer_devices(): void
@@ -234,12 +324,12 @@ class CustomerPushTest extends TestCase
             ->assertSee('Obaveštavaj me o porudžbini');
     }
 
-    private function order(?int $userId, string $type = 'delivery'): Order
+    private function order(?int $userId, string $type = 'delivery', string $status = 'primljena'): Order
     {
         $order = new Order([
             'restaurant_id' => $this->restaurant->id,
             'user_id' => $userId,
-            'status' => 'primljena',
+            'status' => $status,
             'order_type' => $type,
             'total_price' => 1500,
             'delivery_info' => ['ime' => 'Kupac', 'telefon' => '060 000 0000', 'adresa' => 'Borska 45'],

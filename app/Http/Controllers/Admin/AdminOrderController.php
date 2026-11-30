@@ -357,6 +357,9 @@ class AdminOrderController extends Controller
             $order->status = 'dostavlja_se';
             $order->ready_at = now()->addMinutes($minutes);
             $order->save();
+
+            // Push kupcu "na putu" (samo dostava; "Spremno" je moguće samo jednom – iz statusa "u_pripremi")
+            $this->pushToCustomerLater($order, 'on_the_way');
         }
 
         return response()->json([
@@ -367,7 +370,7 @@ class AdminOrderController extends Controller
     }
 
     /**
-     * Push kupcu o prihvatanju/odbijanju – šalje se posle odgovora adminu; neuspeh se samo loguje.
+     * Push kupcu (prihvaćena / na putu / odbijena) – šalje se posle odgovora adminu; neuspeh se samo loguje.
      */
     private function pushToCustomerLater(Order $order, string $event): void
     {
@@ -382,9 +385,12 @@ class AdminOrderController extends Controller
                 }
 
                 $push = app(FirebasePushService::class);
-                $event === 'accepted'
-                    ? $push->notifyCustomerOrderAccepted($order)
-                    : $push->notifyCustomerOrderRejected($order);
+
+                match ($event) {
+                    'accepted' => $push->notifyCustomerOrderAccepted($order),
+                    'on_the_way' => $push->notifyCustomerOrderOnTheWay($order),
+                    default => $push->notifyCustomerOrderRejected($order),
+                };
             } catch (\Throwable $e) {
                 \Log::error('FCM push kupcu nije uspeo', ['order_id' => $orderId, 'error' => $e->getMessage()]);
             }

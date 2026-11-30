@@ -66,13 +66,33 @@ class FirebasePushService
             $readyAt = $order->ready_at ? Carbon::parse($order->ready_at) : null;
             $isDelivery = $order->order_type === 'delivery';
 
-            $body = $readyAt
-                ? ($isDelivery
-                    ? 'Priprema je počela. Dostava bi trebalo da stigne oko '.$readyAt->format('H:i').'.'
-                    : 'Priprema je počela. Spremna za preuzimanje oko '.$readyAt->format('H:i').'.')
-                : 'Restoran je prihvatio vašu porudžbinu.';
+            // Dostava: vreme dolaska je poznato tek kad restoran klikne "Spremno za dostavu" (posebno obaveštenje)
+            $body = match (true) {
+                $isDelivery => 'Priprema je počela.',
+                $readyAt !== null => 'Priprema je počela. Spremna za preuzimanje oko '.$readyAt->format('H:i').'.',
+                default => 'Restoran je prihvatio vašu porudžbinu.',
+            };
 
             $this->sendToCustomer($order, '✅ Porudžbina #'.$order->id.' je prihvaćena', $body);
+        });
+    }
+
+    /**
+     * Kupcu: porudžbina za dostavu je krenula (posle "Spremno za dostavu").
+     * Vreme je ready_at koje se upisuje u tom koraku: trenutak klika + vreme dostave koje je restoran izabrao.
+     */
+    public function notifyCustomerOrderOnTheWay(Order $order): void
+    {
+        $this->sendSafely((int) $order->id, function () use ($order) {
+            if ($order->order_type !== 'delivery' || $order->status !== 'dostavlja_se' || ! $order->ready_at) {
+                return;
+            }
+
+            $this->sendToCustomer(
+                $order,
+                '🚚 Porudžbina #'.$order->id.' je na putu',
+                'Očekivana dostava oko '.Carbon::parse($order->ready_at)->format('H:i').'.'
+            );
         });
     }
 
