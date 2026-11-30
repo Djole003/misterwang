@@ -230,6 +230,12 @@ window.orderApp = function (config) {
         openProduct(productId, prefill = null, editingIndex = null) {
             this.product = this.config.products[productId] || null;
             this.options = { ...emptyOptions(), ...(prefill || {}) };
+
+            // Mešanje pirinča: "Da" je podrazumevano pri dodavanju novog jela (bez doplate)
+            if (!prefill && this.product && this.product.has_rice) {
+                this.options.mix_rice = 'da';
+            }
+
             this.editingIndex = editingIndex;
             this.showMissing = false;
             this.error = '';

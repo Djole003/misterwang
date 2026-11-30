@@ -303,11 +303,10 @@
                         <section class="mw-pm__group" x-show="product.has_rice">
                             <header class="mw-pm__group-head">
                                 <h3>Mešanje pirinča</h3>
-                                <span class="mw-pm__tag" :class="options.mix_rice ? 'is-done' : ''" x-text="options.mix_rice ? (options.mix_rice === 'da' ? '✓ Meša se' : '✓ Ne meša se') : 'Opciono'"></span>
                             </header>
                             <div class="mw-chips">
-                                <label class="mw-chip"><input type="radio" name="mw_rice" value="da" x-model="options.mix_rice"><span>Da, umešaj</span></label>
-                                <label class="mw-chip"><input type="radio" name="mw_rice" value="ne" x-model="options.mix_rice"><span>Ne, odvojeno</span></label>
+                                <label class="mw-chip"><input type="radio" name="mw_rice" value="da" x-model="options.mix_rice"><span>Da</span></label>
+                                <label class="mw-chip"><input type="radio" name="mw_rice" value="ne" x-model="options.mix_rice"><span>Ne</span></label>
                             </div>
                         </section>
 

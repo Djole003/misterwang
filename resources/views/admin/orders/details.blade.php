@@ -101,7 +101,8 @@
                         ! empty($d['sos']) ? ['Sos', $d['sos']] : null,
                         ! empty($d['meat']) ? ['Meso', $d['meat']] : null,
                         ! empty($addonNames) ? ['Dodaci', implode(', ', $addonNames).($addonsPrice > 0 ? ' (+'.number_format($addonsPrice, 0, ',', '.').')' : '')] : null,
-                        ($d['mix_rice'] ?? null) === 'da' ? ['Pirinač', 'meša se u jelo'] : null,
+                        ($d['mix_rice'] ?? null) === 'da' ? ['Pirinač', 'meša se'] : null,
+                        ($d['mix_rice'] ?? null) === 'ne' ? ['Pirinač', 'ne meša se'] : null,
                         ! empty($d['cutlery']) ? ['Pribor', $cutleryLabels[$d['cutlery']] ?? '—'] : null,
                     ]));
                 @endphp
