@@ -224,6 +224,8 @@ class AdminProductController extends Controller
             'has_sos' => 'nullable|boolean',
             'has_meat' => 'nullable|boolean',
             'has_rice_option' => 'nullable|boolean',
+            'has_spice_level' => 'nullable|boolean',
+            'spice_allows_none' => 'nullable|boolean',
         ];
     }
 
@@ -245,6 +247,11 @@ class AdminProductController extends Controller
             'has_sos' => $request->boolean('has_sos'),
             'has_meat' => $request->boolean('has_meat'),
             'has_rice_option' => $request->boolean('has_rice_option'),
+            // Ljutina se menja samo kada je forma pošalje (zahtev bez ovih polja ne briše postojeću ljutinu)
+            ...collect(['has_spice_level', 'spice_allows_none'])
+                ->filter(fn (string $field) => $request->has($field))
+                ->mapWithKeys(fn (string $field) => [$field => $request->boolean($field)])
+                ->all(),
         ];
     }
 

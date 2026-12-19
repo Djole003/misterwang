@@ -271,13 +271,19 @@ window.orderApp = function (config) {
             return unit * this.options.quantity;
         },
 
-        /** Ljutina je obavezna za sečuan jelo ili kada je izabran sečuan sos (server proverava isto). */
+        /** Ljutina je obavezna za jelo sa ljutinom (sečuan, peking) ili kada je izabran sečuan sos (server proverava isto). */
         needsSpice() {
             if (!this.product) {
                 return false;
             }
 
-            return Boolean(this.product.has_spice) || (this.config.spiceSauces || []).includes(this.options.sos);
+            return Boolean(this.product.has_spice)
+                || (Boolean(this.product.has_sos) && (this.config.spiceSauces || []).includes(this.options.sos));
+        },
+
+        /** Ponuđene vrednosti ljutine za otvoreno jelo ("Neljuto" samo kod jela koja ga nude). */
+        spiceLevels() {
+            return (this.product && this.product.spice_levels) || this.config.spiceLevels || [];
         },
 
         missingGroups() {

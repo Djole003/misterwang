@@ -432,8 +432,9 @@ class OrderController extends Controller
             // Samo ponuđeni sosevi i meso (config/ordering.php)
             'sos' => ['nullable', 'string', Rule::in(config('ordering.sauces', []))],
             'meat' => ['nullable', 'string', Rule::in(config('ordering.meats', []))],
-            // Ljutina samo iz ponuđenih vrednosti (config/ordering.php → spice_levels)
-            'spice' => ['nullable', 'string', Rule::in(config('ordering.spice_levels', []))],
+            // Ljutina samo iz ponuđenih vrednosti (config/ordering.php → spice_levels, spice_level_none);
+            // da li jelo nudi baš tu vrednost proverava spiceLevelError()
+            'spice' => ['nullable', 'string', Rule::in(Product::allSpiceLevels())],
             'addons' => 'nullable|array',
             'addons.*' => 'integer',
             'quantity' => 'required|integer|min:1|max:'.self::MAX_QUANTITY,
@@ -452,7 +453,8 @@ class OrderController extends Controller
     {
         return [
             'size' => $request->size,
-            'sos' => $request->sos,
+            // Sos se čuva samo za jela koja imaju izbor sosa (npr. "Meso u kari sosu" ga nema)
+            'sos' => $product && ! $product->has_sos ? null : $request->sos,
             'meat' => $request->meat,
             // Ljutina se čuva samo kada je stavka traži (sečuan jelo ili sečuan sos)
             'spice' => $product?->requiresSpiceLevel($request->sos) ? $request->spice : null,
@@ -464,11 +466,13 @@ class OrderController extends Controller
     }
 
     /**
-     * Greška kada sečuan stavka nema izabranu ljutinu (vrednost je već proverena u cartItemRules).
+     * Greška kada stavka koja traži ljutinu nema izabranu vrednost koju to jelo nudi
+     * (npr. "Neljuto" postoji samo kod Peking jela).
      */
     private function spiceLevelError(Request $request, Product $product)
     {
-        if (! $product->requiresSpiceLevel($request->sos) || filled($request->spice)) {
+        if (! $product->requiresSpiceLevel($request->sos)
+            || in_array($request->spice, $product->spiceLevelOptions(), true)) {
             return null;
         }
 

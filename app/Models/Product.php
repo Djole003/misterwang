@@ -24,6 +24,7 @@ class Product extends Model
         'has_meat',
         'has_rice_option',
         'has_spice_level',
+        'spice_allows_none',
     ];
 
     protected function casts(): array
@@ -31,16 +32,45 @@ class Product extends Model
         return [
             // Sečuan jelo: obavezan izbor ljutine (config/ordering.php → spice_levels)
             'has_spice_level' => 'boolean',
+            // Peking jela: ljutina nudi i "Neljuto" (config/ordering.php → spice_level_none)
+            'spice_allows_none' => 'boolean',
         ];
     }
 
     /**
-     * Da li stavka mora da ima izabranu ljutinu: sečuan jelo ili izabran sečuan sos.
+     * Da li stavka mora da ima izabranu ljutinu: jelo sa ljutinom (sečuan, peking)
+     * ili izabran sečuan sos (sos se gleda samo kod jela koja imaju izbor sosa).
      */
     public function requiresSpiceLevel(?string $sauce = null): bool
     {
         return (bool) $this->has_spice_level
-            || ($sauce !== null && in_array($sauce, config('ordering.spice_required_sauces', []), true));
+            || ($this->has_sos && $sauce !== null && in_array($sauce, config('ordering.spice_required_sauces', []), true));
+    }
+
+    /**
+     * Ponuđene vrednosti ljutine za ovo jelo ("Neljuto" samo uz products.spice_allows_none).
+     *
+     * @return array<int, string>
+     */
+    public function spiceLevelOptions(): array
+    {
+        $levels = config('ordering.spice_levels', []);
+
+        if ($this->spice_allows_none && filled(config('ordering.spice_level_none'))) {
+            array_unshift($levels, config('ordering.spice_level_none'));
+        }
+
+        return array_values($levels);
+    }
+
+    /**
+     * Sve vrednosti ljutine koje postoje u sistemu (za validaciju zahteva).
+     *
+     * @return array<int, string>
+     */
+    public static function allSpiceLevels(): array
+    {
+        return array_values(array_filter([config('ordering.spice_level_none'), ...config('ordering.spice_levels', [])]));
     }
 
     /**

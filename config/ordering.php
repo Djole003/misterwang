@@ -55,6 +55,12 @@ return [
     */
     'spice_levels' => ['Blago ljuto', 'Srednje ljuto', 'Jako ljuto'],
 
+    /*
+    | Dodatna opcija ljutine koja se nudi (na prvom mestu) samo proizvodima sa
+    | products.spice_allows_none = true (npr. Peking jela). Sečuan jela je nemaju.
+    */
+    'spice_level_none' => 'Neljuto',
+
     'spice_required_sauces' => ['Sečuan'],
 
     /*

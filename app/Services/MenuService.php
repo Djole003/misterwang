@@ -142,6 +142,7 @@ class MenuService
             'has_meat' => (bool) $product->has_meat,
             'has_rice' => (bool) $product->has_rice_option,
             'has_spice' => (bool) $product->has_spice_level,
+            'spice_levels' => $product->spiceLevelOptions(),
             'addons' => $addOns,
             'needs_options' => $hasOptions || $addOns !== [],
         ];

@@ -255,5 +255,24 @@ class ProductsTableSeeder extends Seeder
         ->update([
             'has_sos' => 0,
         ]);
+
+        // Jela koja već u nazivu imaju sos ne traže izbor sosa
+        Product::whereIn('name', ['Meso u kari sosu', 'Meso u kiselo ljutom sosu', 'Meso u ostriga sosu', 'Meso u sečuan sosu'])
+        ->update([
+            'has_sos' => 0,
+        ]);
+
+        // Sečuan: obavezna ljutina (Blago / Srednje / Jako ljuto)
+        Product::where('name', 'Meso u sečuan sosu')
+        ->update([
+            'has_spice_level' => 1,
+        ]);
+
+        // Peking: obavezna ljutina, uključujući "Neljuto"
+        Product::where('name', 'like', '%peking sosu%')
+        ->update([
+            'has_spice_level' => 1,
+            'spice_allows_none' => 1,
+        ]);
 }
 }

@@ -54,6 +54,7 @@ $isPice = $jelo->discount_percent === 0;
                     data-has-sos="{{ $jelo->has_sos }}"
                     data-has-meat="{{ $jelo->has_meat }}"
                     data-has-spice="{{ (int) $jelo->has_spice_level }}"
+                    data-spice-none="{{ (int) $jelo->spice_allows_none }}"
                     data-has-rice="{{ $jelo->has_rice_option }}"
                     data-addons='@json($jelo->category->addOns ?? [])'>
 
@@ -141,6 +142,7 @@ $isPice = $jelo->discount_percent === 0;
                                     data-has-sos="{{ $d->has_sos }}"
                                     data-has-meat="{{ $d->has_meat }}"
                                     data-has-spice="{{ (int) $d->has_spice_level }}"
+                                    data-spice-none="{{ (int) $d->spice_allows_none }}"
                                     data-has-rice="{{ $d->has_rice_option }}"
                                     data-addons='@json($d->category->addOns ?? [])'>
 

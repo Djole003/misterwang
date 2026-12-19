@@ -155,14 +155,12 @@ class OrderPlacementService
      */
     private function ensureSpiceLevelsAreChosen(array $summaryItems): void
     {
-        $levels = config('ordering.spice_levels', []);
-
         $missingNames = collect($summaryItems)
-            ->filter(function (array $item) use ($levels) {
+            ->filter(function (array $item) {
                 $details = $item['details'] ?? [];
 
                 return $item['product']->requiresSpiceLevel($details['sos'] ?? null)
-                    && ! in_array($details['spice'] ?? null, $levels, true);
+                    && ! in_array($details['spice'] ?? null, $item['product']->spiceLevelOptions(), true);
             })
             ->map(fn (array $item) => $item['product']->name)
             ->unique()

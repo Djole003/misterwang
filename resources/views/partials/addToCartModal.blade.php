@@ -54,6 +54,10 @@
             <label class="form-label fw-bold" for="spiceSelect">Ljutina</label>
             <select class="form-select" name="spice" id="spiceSelect">
               <option value="">Izaberi ljutinu</option>
+              @if(filled(config('ordering.spice_level_none')))
+                {{-- "Neljuto" samo za jela sa products.spice_allows_none (npr. Peking) --}}
+                <option value="{{ config('ordering.spice_level_none') }}" id="spiceNoneOption" hidden disabled>{{ config('ordering.spice_level_none') }}</option>
+              @endif
               @foreach(config('ordering.spice_levels', []) as $spiceLevel)
                 <option value="{{ $spiceLevel }}">{{ $spiceLevel }}</option>
               @endforeach
@@ -168,6 +172,12 @@ document.addEventListener('DOMContentLoaded', function () {
             basePriceInput.value = price;
 
             productHasSpice = this.dataset.hasSpice === "1";
+            const spiceNoneOption = document.getElementById('spiceNoneOption');
+            if (spiceNoneOption) {
+                const allowsNone = this.dataset.spiceNone === "1";
+                spiceNoneOption.hidden = !allowsNone;
+                spiceNoneOption.disabled = !allowsNone;
+            }
             spiceSelect.value = '';
             syncSpice();
             isDrinkInput.value = isDrink ? 1 : 0;

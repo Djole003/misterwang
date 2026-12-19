@@ -105,6 +105,7 @@
                                 data-has-sos="{{ $product->has_sos }}"
                                 data-has-meat="{{ $product->has_meat }}"
                                 data-has-spice="{{ (int) $product->has_spice_level }}"
+                                data-spice-none="{{ (int) $product->spice_allows_none }}"
                                 data-has-rice="{{ $product->has_rice_option }}"
                                 data-addons='@json($category->addOns)'
                                 style="font-size:0.75rem;">

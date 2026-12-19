@@ -283,14 +283,14 @@
                             </div>
                         </section>
 
-                        {{-- Ljutina (sečuan jela i sečuan sos) --}}
+                        {{-- Ljutina (sečuan i peking jela, sečuan sos) --}}
                         <section class="mw-pm__group" x-show="needsSpice()" :class="{ 'is-missing': showMissing && needsSpice() && !options.spice }" data-group="spice">
                             <header class="mw-pm__group-head">
                                 <h3>Ljutina</h3>
                                 <span class="mw-pm__tag" :class="options.spice ? 'is-done' : 'is-required'" x-text="options.spice ? '✓ ' + options.spice : 'Obavezno'"></span>
                             </header>
                             <div class="mw-chips" role="radiogroup" aria-label="Ljutina">
-                                <template x-for="level in config.spiceLevels" :key="level">
+                                <template x-for="level in spiceLevels()" :key="level">
                                     <label class="mw-chip">
                                         <input type="radio" name="mw_spice" :value="level" x-model="options.spice">
                                         <span x-text="'🌶️ ' + level"></span>

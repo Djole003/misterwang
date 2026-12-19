@@ -45,7 +45,7 @@
         @enderror
 
         <div class="form-label fw-semibold d-block mt-3">Opcije u modalu</div>
-        @foreach(['has_size' => 'Veličina (mala/velika)', 'has_sos' => 'Izbor sosa', 'has_meat' => 'Izbor mesa', 'has_rice_option' => 'Mešanje pirinča'] as $field => $label)
+        @foreach(['has_size' => 'Veličina (mala/velika)', 'has_sos' => 'Izbor sosa', 'has_meat' => 'Izbor mesa', 'has_rice_option' => 'Mešanje pirinča', 'has_spice_level' => 'Izbor ljutine (obavezan)', 'spice_allows_none' => 'Ljutina nudi i „Neljuto“'] as $field => $label)
             <div class="form-check">
                 <input type="hidden" name="{{ $field }}" value="0">
                 <input class="form-check-input" type="checkbox" name="{{ $field }}" id="{{ $field }}" value="1" @checked(old($field, $product->{$field}))>
