@@ -3,25 +3,34 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
-use Illuminate\Support\Facades\DB;
+use App\Models\Restaurant;
+use App\Services\RestaurantStatusService;
 use Illuminate\Http\RedirectResponse;
 
 class RestaurantStatusController extends Controller
 {
-    public function toggle(): RedirectResponse
+    /**
+     * Ručno otvara/zatvara SAMO lokal iz sesije (admin je uvek vezan za svoj lokal,
+     * editor menja lokal koji je trenutno izabrao). Zatvoren lokal ne prima porudžbine
+     * bez obzira na radno vreme.
+     */
+    public function toggle(RestaurantStatusService $restaurantStatusService): RedirectResponse
     {
-        $current = DB::table('restaurant_status')->value('is_open');
+        $restaurant = Restaurant::find(session('restaurant_id'));
 
-        DB::table('restaurant_status')->update([
-            'is_open' => !$current,
-            'updated_at' => now(),
-        ]);
+        if (! $restaurant) {
+            return redirect()->back()->with('error', 'Prvo izaberite lokal.');
+        }
+
+        $isManuallyClosed = $restaurantStatusService->isManuallyClosed($restaurant);
+
+        $restaurantStatusService->setManuallyOpen($restaurant, $isManuallyClosed);
 
         return redirect()->back()->with(
             'success',
-            $current
-                ? '⛔ Restoran je zatvoren'
-                : '✅ Restoran je otvoren'
+            $isManuallyClosed
+                ? "✅ Lokal {$restaurant->name} je otvoren"
+                : "⛔ Lokal {$restaurant->name} je zatvoren"
         );
     }
 }

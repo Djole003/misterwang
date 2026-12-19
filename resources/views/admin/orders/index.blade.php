@@ -5,61 +5,79 @@
 
 @section('content')
 
-<style>
-    .blink {
-        animation: blink-bg 1s infinite;
-    }
-
-    @keyframes blink-bg {
-        0%   { background-color: #fff; }
-        50%  { background-color: #fff3cd; }
-        100% { background-color: #fff; }
-    }
-</style>
-
 <meta name="csrf-token" content="{{ csrf_token() }}">
 
-<div class="row g-4 mb-5">
+{{-- Mobilni prikaz: prebacivanje između kolona (na tabletu i računaru obe kolone su vidljive) --}}
+<div class="kds-tabs" role="tablist" aria-label="Porudžbine">
+    <button type="button" class="kds-tabs__btn is-active" data-kds-tab="waiting" role="tab" aria-selected="true">
+        <i class="bi bi-hourglass-split"></i> Na čekanju
+        <span class="kds-tabs__count is-waiting" data-kds-tab-count="waiting">{{ $waitingOrders->count() }}</span>
+    </button>
+    <button type="button" class="kds-tabs__btn" data-kds-tab="preparing" role="tab" aria-selected="false">
+        <i class="bi bi-fire"></i> U pripremi
+        <span class="kds-tabs__count is-preparing" data-kds-tab-count="preparing">{{ $preparingOrders->count() }}</span>
+    </button>
+</div>
 
-    {{-- NA ČEKANJU --}}
-    <div class="col-12 col-md-6 col-xl-6" id="waiting-column">
+<div class="kds-board" data-kds-active="waiting">
 
-        <div class="d-flex justify-content-between align-items-center mb-3">
-            <h5 class="text-warning mb-0">🟡 Na čekanju</h5>
-            <span class="badge bg-warning text-dark fs-6 waiting-count">
+    {{-- ================= NA ČEKANJU ================= --}}
+    <section class="kds-col is-waiting" id="waiting-column" data-kds-col="waiting" aria-label="Porudžbine na čekanju">
+
+        <header class="kds-col__head">
+            <h2 class="kds-col__title"><span class="kds-dot is-waiting"></span> Na čekanju</h2>
+            <span class="kds-col__count is-waiting waiting-count" data-kds-count="{{ $waitingOrders->count() }}">
                 {{ $waitingOrders->count() }}
             </span>
+        </header>
+
+        <div class="kds-col__list">
+            @forelse($waitingOrders as $order)
+                @include('admin.orders.order-card', ['order' => $order])
+            @empty
+                <div class="kds-empty">
+                    <i class="bi bi-inbox"></i>
+                    <span>Nema novih narudžbina</span>
+                </div>
+            @endforelse
         </div>
+    </section>
 
-        @forelse($waitingOrders as $order)
-            @include('admin.orders.order-card', ['order' => $order])
-        @empty
-            <div class="alert alert-light text-center text-muted">
-                Nema novih narudžbina
-            </div>
-        @endforelse
+    {{-- ================= U PRIPREMI ================= --}}
+    <section class="kds-col is-preparing" id="preparing-column" data-kds-col="preparing" aria-label="Porudžbine u pripremi">
 
-    </div>
-
-    {{-- U PRIPREMI --}}
-    <div class="col-12 col-md-6 col-xl-6" id="preparing-column">
-
-        <div class="d-flex justify-content-between align-items-center mb-3">
-            <h5 class="text-primary mb-0">🔵 U pripremi</h5>
-            <span class="badge bg-primary fs-6">
+        <header class="kds-col__head">
+            <h2 class="kds-col__title"><span class="kds-dot is-preparing"></span> U pripremi</h2>
+            <span class="kds-col__count is-preparing" data-kds-count="{{ $preparingOrders->count() }}">
                 {{ $preparingOrders->count() }}
             </span>
+        </header>
+
+        <div class="kds-col__list">
+            @forelse($preparingOrders as $order)
+                @include('admin.orders.order-card', ['order' => $order])
+            @empty
+                <div class="kds-empty">
+                    <i class="bi bi-cup-hot"></i>
+                    <span>Nema porudžbina u pripremi</span>
+                </div>
+            @endforelse
         </div>
 
-        @forelse($preparingOrders as $order)
-            @include('admin.orders.order-card', ['order' => $order])
-        @empty
-            <div class="alert alert-light text-center text-muted">
-                Nema porudžbina u pripremi
-            </div>
-        @endforelse
+        {{-- Dostave na putu (prelaze u "Završena" automatski na serveru kad istekne vreme dostave) --}}
+        @if($deliveringOrders->isNotEmpty())
+            <header class="kds-col__head kds-col__head--sub">
+                <h2 class="kds-col__title"><span class="kds-dot is-delivering"></span> U dostavi</h2>
+                <span class="kds-col__count is-delivering">{{ $deliveringOrders->count() }}</span>
+            </header>
 
-    </div>
+            <div class="kds-col__list">
+                @foreach($deliveringOrders as $order)
+                    @include('admin.orders.order-card', ['order' => $order])
+                @endforeach
+            </div>
+        @endif
+    </section>
 
 </div>
 
@@ -81,6 +99,35 @@
                         <button
                             type="button"
                             class="btn btn-outline-primary prep-time-btn"
+                            data-minutes="{{ $min }}">
+                            {{ $min }} min
+                        </button>
+                    @endforeach
+                </div>
+            </div>
+
+        </div>
+    </div>
+</div>
+
+{{-- MODAL ZA VREME DOSTAVE ("Spremno za dostavu") --}}
+<div class="modal fade" id="deliveryTimeModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+
+            <div class="modal-header">
+                <h5 class="modal-title">Vreme dostave</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+
+            <div class="modal-body text-center">
+                <p class="mb-3">Za koliko minuta će porudžbina stići do kupca? Posle tog vremena automatski postaje „Završena".</p>
+
+                <div class="d-flex flex-wrap justify-content-center gap-2">
+                    @foreach(config('ordering.delivery_minutes_options', [10, 15, 20, 30, 40, 50, 60]) as $min)
+                        <button
+                            type="button"
+                            class="btn btn-outline-primary delivery-time-btn"
                             data-minutes="{{ $min }}">
                             {{ $min }} min
                         </button>
@@ -214,7 +261,8 @@ function startCountdowns() {
     document.querySelectorAll('.countdown').forEach(el => {
 
         const readyAt = new Date(el.dataset.readyAt);
-        const lateBadge = el.closest('.alert')?.querySelector('.late-badge');
+        const lateBadge = el.closest('[data-countdown-box]')?.querySelector('.late-badge');
+        const card = el.closest('.order-card');
 
         function tick() {
             const diff = Math.floor((readyAt - new Date()) / 1000);
@@ -223,6 +271,7 @@ function startCountdowns() {
                 el.textContent = '00:00';
                 el.classList.add('text-danger');
                 if (lateBadge) lateBadge.classList.remove('d-none');
+                if (card) card.classList.add('is-late');
                 return;
             }
 
@@ -255,6 +304,7 @@ function refreshOrders() {
         document.getElementById('preparing-column').innerHTML =
             doc.getElementById('preparing-column').innerHTML;
 
+        syncTabCounts();
         startCountdowns();
 
         const waiting = document.querySelectorAll(
@@ -273,6 +323,27 @@ function refreshOrders() {
         console.log("Greška pri osvežavanju:", err);
     });
 }
+
+/* MOBILNI TABOVI: brojači prate kolone (osvežavaju se zajedno sa porudžbinama) */
+function syncTabCounts() {
+    ['waiting', 'preparing'].forEach(name => {
+        const count = document.querySelector(`[data-kds-col="${name}"] [data-kds-count]`);
+        const tabCount = document.querySelector(`[data-kds-tab-count="${name}"]`);
+        if (count && tabCount) tabCount.textContent = count.dataset.kdsCount;
+    });
+}
+
+document.addEventListener('click', function (e) {
+    const tab = e.target.closest('[data-kds-tab]');
+    if (!tab) return;
+
+    document.querySelector('.kds-board').dataset.kdsActive = tab.dataset.kdsTab;
+    document.querySelectorAll('[data-kds-tab]').forEach(btn => {
+        const active = btn === tab;
+        btn.classList.toggle('is-active', active);
+        btn.setAttribute('aria-selected', active ? 'true' : 'false');
+    });
+});
 
 /* CLICK HANDLER */
 document.addEventListener('click', function (e) {
@@ -326,6 +397,39 @@ document.addEventListener('click', function (e) {
         return;
     }
 
+
+    // Dostava: "Spremno za dostavu" → izbor vremena dostave
+    const deliveryBtn = e.target.closest('.open-delivery-modal');
+    if (deliveryBtn) {
+        selectedOrderId = deliveryBtn.dataset.id;
+        new bootstrap.Modal(document.getElementById('deliveryTimeModal')).show();
+        return;
+    }
+
+    const deliveryTimeBtn = e.target.closest('.delivery-time-btn');
+    if (deliveryTimeBtn) {
+        const minutes = parseInt(deliveryTimeBtn.dataset.minutes);
+
+        fetch(`/admin/orders/${selectedOrderId}/ready`, {
+            method: 'POST',
+            headers: {
+                'X-CSRF-TOKEN': csrf,
+                'Content-Type': 'application/json',
+                'Accept': 'application/json'
+            },
+            body: JSON.stringify({ minutes })
+        })
+        .then(() => {
+            const modal = bootstrap.Modal.getInstance(document.getElementById('deliveryTimeModal'));
+            if (modal) {
+                modal.hide();
+            }
+
+            refreshOrders();
+        });
+
+        return;
+    }
 
     const readyBtn = e.target.closest('.mark-ready-btn');
     if (readyBtn) {

@@ -177,7 +177,7 @@
         </p>
 
         @if(session('cart') && count(session('cart')) > 0)
-            @php $totalPrice = 0; @endphp
+            @php $totalPrice = $summary['products_total']; @endphp
             <table class="cart-table">
                 <thead class="cart-table-head">
                     <tr>
@@ -192,31 +192,14 @@
                     </tr>
                 </thead>
                 <tbody>
-                    @foreach(session('cart') as $index => $item)
+                    {{-- Cene dolaze iz PriceService::cartSummary() (OrderController::showCart) --}}
+                    @foreach($summary['items'] as $index => $line)
                         @php
-                            $product = \App\Models\Product::find($item['product_id']);
-                            $details = $item['details'] ?? [];
-
-                            // Dodaci
-                            $addonsIds = $details['addons'] ?? [];
-                            $addons = \App\Models\AddOn::whereIn('id', $addonsIds)->pluck('name')->toArray();
-
-                            $basePrice = $product->price;
-
-                            // Velika porcija
-                            if(($details['size'] ?? null) === 'velika') {
-                                $basePrice += 200;
-                            }
-
-                            // Cena dodataka
-                            $addonsPrice = 0;
-                            if(!empty($addonsIds)) {
-                                $addonsPrice = array_sum(\App\Models\AddOn::whereIn('id', $addonsIds)->pluck('price')->toArray());
-                            }
-
-                            $cenaPoKomadu = $basePrice + $addonsPrice;
-                            $ukupnaCena = $cenaPoKomadu * $item['quantity'];
-                            $totalPrice += $ukupnaCena;
+                            $product = $line['product'];
+                            $details = $line['details'];
+                            $item = ['quantity' => $line['breakdown']['quantity']];
+                            $addons = array_column($line['breakdown']['addons'], 'name');
+                            $ukupnaCena = $line['breakdown']['line_total'];
                         @endphp
 
                         <tr class="cart-item-row">

@@ -1,7 +1,8 @@
 <?php
 
-use Illuminate\Support\Facades\Route;
-
-Route::get('/test', function () {
-    return response()->json(['message' => 'API radi!']);
-});
+/*
+|--------------------------------------------------------------------------
+| API rute
+|--------------------------------------------------------------------------
+| Trenutno nema javnih API ruta (test ruta /api/test je uklonjena).
+*/

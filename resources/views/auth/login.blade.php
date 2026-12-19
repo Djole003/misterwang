@@ -24,11 +24,8 @@
         <span>Remember me</span>
     </div>
 
-    @if (Route::has('password.request'))
-        <a class="forgot" href="{{ route('password.request') }}">
-            Forgot your password?
-        </a>
-    @endif
+    {{-- Link "Zaboravljena lozinka" je sakriven: sajt ne šalje mejlove (nema SMTP-a), pa link za reset ne bi stigao do kupca.
+         Lozinka se menja u "Moj profil" dok je kupac prijavljen. --}}
 
     <div style="margin-top:15px;">
         <button type="submit" class="btn-primary">

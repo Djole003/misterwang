@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Services\RestaurantSelectionService;
 use Closure;
 use Illuminate\Http\Request;
 
@@ -23,12 +24,12 @@ class EnsureRestaurantSelected
             */
             if ($user->role === 'admin') {
 
-                if (!$user->restaurant_id) {
+                if (! $user->restaurant_id) {
                     abort(403, 'Admin nema dodeljen restoran.');
                 }
 
                 session([
-                    'restaurant_id' => $user->restaurant_id
+                    'restaurant_id' => $user->restaurant_id,
                 ]);
 
                 return $next($request);
@@ -67,9 +68,14 @@ class EnsureRestaurantSelected
 
         /*
         |--------------------------------------------------------------------------
-        | SVI OSTALI → NA IZBOR LOKALA
+        | SVI OSTALI → AUTOMATSKI PODRAZUMEVANI LOKAL
         |--------------------------------------------------------------------------
+        | Stranica za izbor lokala se prikazuje samo ako ne postoji nijedan aktivan lokal.
         */
+        if (app(RestaurantSelectionService::class)->ensureSelected()) {
+            return $next($request);
+        }
+
         return redirect()->route('select.restaurant');
     }
 }

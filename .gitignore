@@ -24,3 +24,6 @@ yarn-error.log
 storage/app/*.json
 
 
+
+# Visual Studio
+.vs/
